@@ -142,6 +142,13 @@ def fetch_satellite_area(lat, lon, bbox=None, zoom_level=18, wayback_id=None, pr
                 return img, sinirlar
             except OSError:
                 pass
+        # Internetsiz kip: onbellekte olmayan goruntu indirilmez (tatbikat
+        # QUAKEMIND_UYDU_ISCISI=1 ile yalniz onbellekteki goruntuyle kosar).
+        import internetsiz
+
+        if internetsiz.etkin():
+            _warn(f"Internetsiz kip: goruntu onbellekte yok (z={z}); indirilmedi.")
+            return None, None
         stitched_img = Image.new('RGB', (nx_tiles * 256, ny_tiles * 256))
         headers = {'User-Agent': 'Mozilla/5.0'}
 

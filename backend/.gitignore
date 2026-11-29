@@ -47,3 +47,7 @@ veri/goruntu_onbellek/
 
 # Karo vekilinin disk onbellegi (karo_onbellegi.py); yeniden indirilebilir.
 veri/karo_onbellek/
+# Yerel HTTPS (G-17): CA ve sunucu anahtarlari bu laptoptan cikmaz.
+veri/tls/
+# Yerel OSM yol ve tesis kesiti (araclar_osm_indir.py, J-187); HF den yeniden iner.
+veri/osm/

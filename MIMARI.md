@@ -374,6 +374,10 @@ uygulanır: Hugging Face istemcisi ve analiz işçileri ağa çıkmaz, yol maske
 kopyasından, eksik altlık indirilmez. Yalnız dış serviste çalışan uçlar (uydu analizi, Wayback,
 OAM araması, OSRM yedek rotası, deprem kataloğu tazeleme) beklemeden 503 ve nedenini döner;
 eskiden internet yokken 10–20 sn zaman aşımını bekliyorlardı. Kip merkezle eşitlemeyi kapatmaz.
+Ağ koruması: kip açıkken `socket.getaddrinfo` sarılır; yerel olmayan ad ya da genel IP API
+sürecinde ve analiz/metin işçilerinde anında reddedilir ve sayılır (unutulmuş bir dış çağrı da
+dışarı gitmez). Merkezin adresi (`QUAKEMIND_MERKEZ_URL`) ve `QUAKEMIND_INTERNETSIZ_IZINLI`
+muaftır. 503 yanıtlarında `X-QuakeMind-Internetsiz: 1` başlığı var.
 
 **Özellik matrisi.** `GET /api/internetsiz` (giriş yapmış her kullanıcı). Elle yazılmış tablo
 değil: her çağrıda hangi yerel dosyanın bu sunucuda olduğu ölçülür, yol dönmez. Bu makinede
@@ -399,6 +403,24 @@ değil: her çağrıda hangi yerel dosyanın bu sunucuda olduğu ölçülür, yo
 **Karo önbelleği** (`backend/karo_onbellegi.py`). `veri/karo_onbellek/`, sınır
 `QUAKEMIND_KARO_ONBELLEK_MB` (varsayılan 2048); 200 yazmada bir ölçülür, aşılınca en eski
 erişilen silinir. Anahtar karonun tam adresi: aynı yerin farklı görüntüsü ayrı dosyadır.
+
+**Telefonların bağlanması** (gösterim düzeni S1, `DEMO_CALISTIRMA.md` §8). `./start.sh --internetsiz`
+kipi, yerel HTTPS'i ve konsol sunumunu birlikte açar:
+
+- Yerel HTTPS (`yerel_tls.py`, `araclar_yerel_sertifika.py`): projeye özel CA ve onun imzaladığı
+  sunucu sertifikası, `QUAKEMIND_TLS=1` ile 8443. Anahtarlar `veri/tls/`, depoya girmez. CA ad
+  kısıtı taşır (yerel adlar ve özel IP aralıkları, kritik uzantı); kısıt dışı ad için sunucu
+  sertifikası üretilmez, istemci de kısıtı zincir doğrulamasında uygular (testte gerçek TLS ile).
+- Konsol aynı kökenden (`konsol_sunucusu.py`, `QUAKEMIND_KONSOL=1`): `konsol/dist` API ile aynı
+  adresten; ayrı web sunucusu ve CORS gerekmez.
+- `GET /api/baglanti` (koordinasyon): laptopun yerel adresleri ve CA parmak izi; konsol bunu
+  **Profil › Telefon bağlantısı**'nda QR olarak gösterir. QR parola ya da jeton taşımaz.
+  Android tarafı (QR okuma, yalnız o adresler için CA'ya güven) J-196'da açık.
+- Hazırlık: `GET /api/internetsiz/hazirlik` ve `araclar_internetsiz_hazirla.py` (`--indir`)
+  eksik dosyaları ve kurulum komutunu yazar; özellik matrisi "ne çalışır", hazırlık "ne eksik".
+- `POST /api/sos` `Idempotency-Key`: telefonun kuyruktan yeniden gönderdiği SOS yeni çağrı açmaz
+  (`sos_istemci_anahtarlari` tablosu, yazma kilidinde denetlenir). İl paketi
+  (`GET /api/il-paketi/...`) ilin toplanma alanlarını ve hizmet noktalarını tek yanıtta verir.
 
 **Eşitleme** (`backend/esitleme.py`, `depo/esitleme_tablolari.py`, `uclar/esitleme.py`).
 

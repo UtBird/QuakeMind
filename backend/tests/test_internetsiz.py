@@ -136,13 +136,18 @@ def test_eksik_yerel_dosya_ozelligi_hayir_yapar():
 def test_kipi_uygula_kitapliklari_kapatir(monkeypatch):
     import internetsiz
 
-    for ad in ("HF_HUB_OFFLINE", "TRANSFORMERS_OFFLINE", "QUAKEMIND_OFFLINE_ONLY"):
+    for ad in ("HF_HUB_OFFLINE", "TRANSFORMERS_OFFLINE", "HF_DATASETS_OFFLINE", "HF_HUB_DISABLE_TELEMETRY",
+               "QUAKEMIND_OFFLINE_ONLY"):
         monkeypatch.delenv(ad, raising=False)
     monkeypatch.delenv("QUAKEMIND_INTERNETSIZ", raising=False)
     assert internetsiz.kipi_uygula() is False and "HF_HUB_OFFLINE" not in os.environ
     monkeypatch.setenv("QUAKEMIND_INTERNETSIZ", "1")
-    assert internetsiz.kipi_uygula() is True
-    assert os.environ["HF_HUB_OFFLINE"] == "1" and os.environ["QUAKEMIND_OFFLINE_ONLY"] == "1"
+    try:
+        assert internetsiz.kipi_uygula() is True
+        assert os.environ["HF_HUB_OFFLINE"] == "1" and os.environ["QUAKEMIND_OFFLINE_ONLY"] == "1"
+    finally:
+        # kipi_uygula ag korumasini da kurar; sonraki testlere tasinmasin.
+        internetsiz.ag_korumasini_kaldir()
 
 
 def test_altlik_internetsiz_indirme_denemez(monkeypatch):

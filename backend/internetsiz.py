@@ -14,8 +14,16 @@ acilista devralir. Acikken:
   * Model ve altlik dosyalari yalniz diskten okunur; eksikse indirme denenmez.
   * Yol maskesi yalniz yerel OSM kopyasindan (`QUAKEMIND_OFFLINE_ONLY=1`).
   * Yalniz dis serviste calisan uclar (asagidaki DIS_SERVISLER) beklemeden
-    503 ve neden doner. Karo vekili onbellekte olan acik lisansli karoyu
-    vermeye devam eder (`uclar/goruntu.py`).
+    503 ve neden doner (baslik `X-QuakeMind-Internetsiz: 1`). Karo vekili
+    onbellekte olan acik lisansli karoyu vermeye devam eder (`uclar/goruntu.py`).
+  * Ag korumasi: `socket.getaddrinfo` sarilir. Yerel olmayan bir konak adi ya
+    da genel bir IP cozulmek istenirse aninda reddedilir ve sayilir. Boylece
+    unutulmus bir dis cagri da disari gitmez, 10-20 sn zaman asimi beklemez ve
+    `engellenenler()` hangi adrese cikilmak istendigini gosterir (kabul olcutu:
+    gosterim boyunca 0). Merkez sunucunun adresi (`QUAKEMIND_MERKEZ_URL`) ve
+    `QUAKEMIND_INTERNETSIZ_IZINLI` ile verilen adlar serbesttir. Koruma surec
+    basinadir: API sureci `kipi_uygula()`, analiz ve metin iscileri kendi
+    baslaticilarinda `ag_korumasi_kur()` cagirir.
 
 Kip merkez sunucuyla esitlemeyi KAPATMAZ (`esitleme.py`): o bizim kendi
 baglantimiz, internet geldiginde zaten denenir. Kip "kamuya acik dis
@@ -27,9 +35,15 @@ tablo elle yazilmis bir iddia degildir. `/api/internetsiz` bunu doner.
 """
 from __future__ import annotations
 
+import ipaddress
 import json
+import logging
 import os
+import socket
+import threading
+from collections import Counter
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from fastapi import HTTPException
 
@@ -47,9 +61,23 @@ DIS_SERVISLER = {
 }
 
 
+ORTAM_DEGISKENI = "QUAKEMIND_INTERNETSIZ"
+IZINLI_DEGISKENI = "QUAKEMIND_INTERNETSIZ_IZINLI"
+YANIT_BASLIGI = "X-QuakeMind-Internetsiz"
+
+# Yerel agda kullanilan ad sonekleri (mDNS ve ev yonlendiricileri).
+YEREL_SONEKLER = (".local", ".lan", ".home.arpa", ".internal")
+
+_log = logging.getLogger("quakemind.internetsiz")
+_kilit = threading.Lock()
+_engellenen: Counter[str] = Counter()
+_ozgun_getaddrinfo = socket.getaddrinfo
+_korumali = False
+
+
 def etkin() -> bool:
     """Kip acik mi. Her cagrida ortamdan okunur (testler degistirebilsin)."""
-    return os.environ.get("QUAKEMIND_INTERNETSIZ", "0") == "1"
+    return os.environ.get(ORTAM_DEGISKENI, "0") == "1"
 
 
 def kipi_uygula() -> bool:
@@ -60,9 +88,11 @@ def kipi_uygula() -> bool:
         return False
     os.environ["HF_HUB_OFFLINE"] = "1"
     os.environ["TRANSFORMERS_OFFLINE"] = "1"
+    os.environ["HF_DATASETS_OFFLINE"] = "1"
     os.environ["HF_HUB_DISABLE_TELEMETRY"] = "1"
     # Yol maskesi: yerel kopya yoksa Overpass'a gitmez, bos maske + uyari.
     os.environ["QUAKEMIND_OFFLINE_ONLY"] = "1"
+    ag_korumasi_kur()
     return True
 
 
@@ -78,7 +108,80 @@ def dis_servis_gerekli(ad: str) -> None:
         raise HTTPException(
             status_code=503,
             detail=f"İnternetsiz kip: {DIS_SERVISLER.get(ad, 'Bu iş internet ister.')}",
+            headers={YANIT_BASLIGI: "1"},
         )
+
+
+# ---- ag korumasi -----------------------------------------------------------
+
+def _izinli_adlar() -> set[str]:
+    adlar = {a.strip().lower() for a in os.environ.get(IZINLI_DEGISKENI, "").split(",") if a.strip()}
+    # Merkez bizim sunucumuz; esitleme internet gelince oraya gider (esitleme.py).
+    merkez = urlsplit(os.environ.get("QUAKEMIND_MERKEZ_URL", "").strip()).hostname
+    if merkez:
+        adlar.add(merkez.lower())
+    return adlar
+
+
+def yerel_mi(konak) -> bool:
+    """Konak yerel agda mi? IP ise ozel/geri donus/baglanti-yerel olmali; ad ise
+    tek parcali (makine adi), `localhost`, yerel sonekli ya da izinli olmali."""
+    if konak is None:
+        return True
+    if isinstance(konak, bytes):
+        konak = konak.decode("ascii", "ignore")
+    ad = str(konak).strip().strip("[]").lower().rstrip(".")
+    if not ad:
+        return True
+    try:
+        ip = ipaddress.ip_address(ad.split("%", 1)[0])
+    except ValueError:
+        if ad == "localhost" or ad.endswith(".localhost"):
+            return True
+        if ad in _izinli_adlar():
+            return True
+        if "." not in ad:
+            return True  # makine adi (DESKTOP-ABC), yerel ag cozer
+        return ad.endswith(YEREL_SONEKLER)
+    if ad in _izinli_adlar():
+        return True
+    return ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_unspecified
+
+
+def _korumali_getaddrinfo(host, *args, **kwargs):
+    if not yerel_mi(host):
+        ad = host.decode("ascii", "ignore") if isinstance(host, bytes) else str(host)
+        with _kilit:
+            _engellenen[ad] += 1
+            ilk = _engellenen[ad] == 1
+        if ilk:
+            _log.warning("Internetsiz kip: dis adres engellendi: %s", ad)
+        raise socket.gaierror(socket.EAI_NONAME, f"Internetsiz kip: {ad} adresine cikilmaz")
+    return _ozgun_getaddrinfo(host, *args, **kwargs)
+
+
+def ag_korumasi_kur() -> None:
+    """Bu surecte dis adres cozumlemesini kapatir. Kip kapaliysa bir sey yapmaz."""
+    global _korumali
+    if not etkin() or _korumali:
+        return
+    socket.getaddrinfo = _korumali_getaddrinfo
+    _korumali = True
+
+
+def ag_korumasini_kaldir() -> None:
+    """Testler icin."""
+    global _korumali
+    socket.getaddrinfo = _ozgun_getaddrinfo
+    _korumali = False
+    with _kilit:
+        _engellenen.clear()
+
+
+def engellenenler() -> dict[str, int]:
+    """Bu surecte engellenen dis adresler ve sayilari."""
+    with _kilit:
+        return dict(_engellenen.most_common())
 
 
 # ---- ozellik matrisi -------------------------------------------------------

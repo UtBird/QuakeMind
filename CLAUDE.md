@@ -10,7 +10,7 @@ bu kuralları **istisnasız** uygular. Ayrıntılar iki belgede:
 | `PROJE_DOSYASI.md` | Sistem ve veri mimarisinin akademik tanıtımı (kanıt etiketli) |
 | `EKSIKLER_VE_SORUNLAR.md` | Açık sorunların kimlikli takibi |
 
-Son güncelleme: 13 Kasım 2026 (veritabanı gerçeği: SQLite, §2–4 ve §10).
+Son güncelleme: 29 Kasım 2026 (internetsiz çalışma, §10; veritabanı gerçeği: SQLite, §2–4 ve §10).
 
 ---
 
@@ -110,10 +110,23 @@ yeni konsol devralır. Eski web'de yalnız kritik düzeltme yapılır.
 
 ## 10. Kapsam notları (20 Eylül 2026)
 
-- Raspberry Pi **donanımı** hâlâ yok; Pi'ye bağlı ölçüm ve ağ işleri (OPTIMIZASYON madde
-  34–36, 38–39) bekliyor (J-198). İnternetsiz çalışmanın yazılım tarafı 28 Kasım 2026'da
-  başladı: `QUAKEMIND_INTERNETSIZ` kipi, `/api/internetsiz` özellik matrisi, karo önbelleği,
-  merkez–saha eşitlemesi (`MIMARI.md` §14, J-193, J-194).
+- **İnternetsiz çalışma kapsamda (J-193, J-194).** Gösterim laptopla yapılır: laptop
+  sunucudur, telefonlar ve konsol onun erişim noktasına bağlanır (S1). Telefonun hiç
+  bağlantısı olmadığı durum (S2) Android tarafında ayrı iş. Ayrıntı ve test protokolü
+  `DEMO_CALISTIRMA.md` §8, mimari `MIMARI.md` §14.
+  - `./start.sh --internetsiz`: `QUAKEMIND_INTERNETSIZ=1` (`internetsiz.py`: dış servis uçları
+    beklemeden 503, ağ koruması dış adres çözümlemesini reddeder), HTTPS 8443 (`yerel_tls.py`),
+    konsol aynı kökenden (`konsol_sunucusu.py`). Uydu işçisi bu kipte açılmaz
+    (`QUAKEMIND_UYDU_ISCISI=1` açar).
+  - Hangi özellik çalışır: `GET /api/internetsiz` (özellik matrisi). Ne eksik, hangi komutla
+    kurulur: `python backend/araclar_internetsiz_hazirla.py` (internet varken `--indir`).
+  - Merkez–saha eşitlemesi (`esitleme.py`) kipten bağımsızdır; merkez adresi ağ korumasından
+    muaftır.
+  - Dış servise giden yeni kod ya `internetsiz.dis_servis_gerekli(...)` ile 503 döner ya da
+    önbellekten çalışır.
+- **Raspberry Pi kapsam dışı** (donanım ve bütçe yok). Pi'ye bağlı ölçüm ve ağ işleri
+  (OPTIMIZASYON madde 34–36, 38–39) J-198'de bekler; `backend/OPTIMIZASYON_ANALIZI.md`'nin
+  Pi bölümleri geçerli değil.
 - 7 Kasım 2026 itibarıyla eski Flutter klasörü yerini `mobile/` altındaki Kotlin/Compose Android uygulamasına bıraktı; Android-backend entegrasyonu geliştirme kapsamındadır.
 - `OPTIMIZASYON_ANALIZI.md` içindeki durum alanları bayat (hepsi "Bekliyor" görünüyor ama
   bazıları yapılmış). Oradan madde kullanmadan önce koda bak.

@@ -404,6 +404,10 @@ yükseliyor.
 
 ## Bölüm 9 — (YENİ) Offline/Online Hibrit Mimari ve Senkronizasyon
 
+> **Geçersiz (25 Kasım 2026).** Raspberry Pi kapsam dışı; internetsiz çalışma laptop ile
+> yapılır (J-193, `CLAUDE.md` §10, `DEMO_CALISTIRMA.md` §8). Bölüm 9 ve 10'daki Pi maddeleri
+> tarihsel kayıt olarak duruyor.
+
 Şu anki kod, "internet var/yok" ikiliğini **sadece road_damage'ın offline-OSM
 checkbox'ında** kısmen ele alıyor. Geri kalan her şey (NLP konum çözümleme, risk
 motoru, model eğitimi) internet olduğunu varsayıyor ya da internet yokken sessizce

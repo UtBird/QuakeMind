@@ -15,17 +15,19 @@ Yetki: her uc `Depends` ile korunur. Afetzede yalniz kendi cagrisini gorur
 
 from __future__ import annotations
 
+import hashlib
 import json
+import re
 import time
 from typing import Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, Response
 from pydantic import BaseModel, Field
 
 import canli_yayin
 import kimlik
 from depo import aktif_depo
-from depo.sqlite_surucu import GorevHatasi, mesafe_m
+from depo.sqlite_surucu import GorevHatasi, SosTekrari, mesafe_m
 from uclar.gorev_bicim import (
     EKIP_DURUMLARI,
     EKIP_TURLERI,
@@ -170,10 +172,25 @@ def sos_ac(
     yanit: Response,
     http: Request,
     kul: dict = Depends(kimlik.kullanici),
+    idempotency_key: Optional[str] = Header(default=None, alias="Idempotency-Key"),
 ):
     """Hesap basina tek acik SOS (J-167 S-2): acik cagrin varken yeniden basarsan
     yeni satir acilmaz, o cagri guncellenir ve 200 doner (yeni cagri 201).
-    Ayrica hesap ve adres basina dakikalik sinir (429)."""
+    Ayrica hesap ve adres basina dakikalik sinir (429).
+
+    `Idempotency-Key` (G-23): internetsiz kuyruktan yeniden gonderilen SOS ayni
+    anahtari tasir. Anahtar daha once kullanildiysa hicbir sey yazilmaz, o
+    cagrinin bugunku hali 200 ve `tekrar: true` ile doner; hiz sinirina da
+    sayilmaz. Ayni anahtar baska icerikle gelirse 409."""
+    ozet = None
+    if idempotency_key is not None:
+        if not re.fullmatch(r"[A-Za-z0-9._:-]{8,128}", idempotency_key):
+            raise HTTPException(status_code=422, detail="Idempotency-Key 8-128 karakter, harf/rakam/._:- olmali.")
+        icerik = json.dumps(istek.model_dump(exclude_none=True), sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+        ozet = hashlib.sha256(icerik.encode("utf-8")).hexdigest()
+        onceki = aktif_depo().sos_istemci_anahtari(kul["id"], idempotency_key)
+        if onceki is not None:
+            return _sos_tekrar_yaniti(kul, onceki["sos_id"], onceki["istek_ozeti"], ozet, yanit)
     if not (-90.0 <= istek.lat <= 90.0) or not (-180.0 <= istek.lon <= 180.0):
         raise HTTPException(status_code=422, detail="Gecersiz koordinat.")
     if istek.oncelik not in ("kritik", "yuksek", "orta"):
@@ -194,16 +211,22 @@ def sos_ac(
 
     hiz_siniri.sos_kontrol(kul["id"], hiz_siniri.istemci_ip(http))
     depo = aktif_depo()
-    kayit, guncellendi = depo.sos_ac_ya_da_guncelle(
-        lon=istek.lon,
-        lat=istek.lat,
-        oncelik=istek.oncelik,
-        metin=istek.metin,
-        mahalle=istek.mahalle,
-        kullanici_id=kul["id"],
-        kanal=istek.kanal,
-        ek=ek or None,
-    )
+    try:
+        kayit, guncellendi = depo.sos_ac_ya_da_guncelle(
+            lon=istek.lon,
+            lat=istek.lat,
+            oncelik=istek.oncelik,
+            metin=istek.metin,
+            mahalle=istek.mahalle,
+            kullanici_id=kul["id"],
+            kanal=istek.kanal,
+            ek=ek or None,
+            istemci_anahtari=idempotency_key,
+            istek_ozeti=ozet,
+        )
+    except SosTekrari as t:
+        # Ayni anahtarla iki istek ayni anda geldi; ikincisi buraya duser.
+        return _sos_tekrar_yaniti(kul, t.sos_id, t.istek_ozeti, ozet, yanit)
     if guncellendi:
         # Isi haritasi ve kuyruk kisiyi bir kez sayar: yeni nokta yazilmaz.
         yanit.status_code = 200
@@ -230,6 +253,17 @@ def sos_ac(
         mahalle=kayit.get("mahalle"),
     )
     return {**_sos_cikti(kayit), "gorevler": []}
+
+
+def _sos_tekrar_yaniti(kul: dict, sos_id: str, kayitli_ozet: str, ozet: Optional[str], yanit: Response) -> dict:
+    if kayitli_ozet != ozet:
+        raise HTTPException(status_code=409, detail="Bu Idempotency-Key başka bir SOS için kullanıldı.")
+    kayit = aktif_depo().sos_bul(sos_id)
+    if kayit is None:  # kayit silinmis olamaz; yine de 500 yerine acik hata
+        raise HTTPException(status_code=404, detail="SOS kaydı bulunamadı.")
+    yanit.status_code = 200
+    cikti = gorevleri_ekle("sos", [kayit], [_sos_cikti(kayit)], afetzede=kul["rol"] == "afetzede")[0]
+    return {**cikti, "tekrar": True}
 
 
 def _sos_tam(kayit: dict) -> dict:

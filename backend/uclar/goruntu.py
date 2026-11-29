@@ -112,6 +112,7 @@ def karo(
             status_code=503,
             detail="İnternetsiz kip: bu karo önbellekte yok."
             + (" Google karoları lisansı gereği saklanmaz." if kaynak == "google" else ""),
+            headers={internetsiz.YANIT_BASLIGI: "1"},
         )
 
     try:

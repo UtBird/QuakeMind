@@ -3,7 +3,7 @@
 Bu dosya, makale ve proje üzerinde tespit edilen her eksik, hata ve açık konuyu
 tek yerde tutar. Amaç hiçbir sorunun gözden kaçmaması ve sonradan geri dönülebilmesidir.
 
-**Son güncelleme:** 28 Kasım 2026 (internetsiz çalışma: J-193…J-198)
+**Son güncelleme:** 29 Kasım 2026 (internetsiz gösterimin sunucu tarafı J-196'ya katıldı; J-193…J-198)
 **Nasıl kullanılır:** Her maddenin bir kimliği var (örn. `J-38`). Bu dosyada yalnız açık, kısmen
 kapalı ve karar bekleyen maddeler durur. Bir madde kapanınca durumunu `KAPALI` yapıp kapanış
 tarihini ve kanıtını yazın, sonra maddeyi değiştirmeden `EKSIKLER_ARSIV.md`'ye taşıyın ve sondaki
@@ -54,7 +54,8 @@ Burada kalan **86 madde** şöyle dağılıyor:
 - J-155, J-158: büyük ölçüde kapandı, kalanları maddelerinde yazılı.
 - J-192: deprem kataloğunda yer adlarında "?" (kaynak veride).
 - J-195: eşitlemenin kalanları (merkez ekranı, tekilleştirme).
-- J-196: Android uygulaması yerel sunucuyu bulamıyor (Deha).
+- J-196: Android uygulaması yerel sunucuyu bulamıyor (Deha). Sunucu tarafı (QR, yerel HTTPS,
+  SOS tekrar koruması, il paketi) hazır; kalan Android ve saha denemesi.
 - J-197: yürüme/araç ağı yalnız 5 bölgede (OSM kopyası indirilmeli).
 
 **Makale ve model sonuçları (62):** A grubundan 21, B 12, D 8 (D-08 hariç), G 3, E 4 ve şu J maddeleri:
@@ -2071,6 +2072,17 @@ Temel ölçüm de yeniden koşuldu (`benchmark/reports/sqlite_yuk_2026-11-13_son
 
 `mobile/core/network/build.gradle.kts` sunucu adresini `BuildConfig.API_BASE_URL` olarak derlemeye gömüyor (varsayılan bulut adresi). Sahada (hotspot, `10.42.0.1`) çalışmak için ayrı derleme gerekiyor. Öneri: uygulama içinde sunucu adresi seçimi ya da mDNS/NSD ile keşif (`_quakemind._tcp`). Debug derlemesi `-PquakemindDebugApiBaseUrl=http://10.42.0.1:8000/` ile yapılabiliyor (http'ye izin veriyor). Bu makinede Gradle'ın 3 GB bellek ayarı arka uçla birlikte RAM'i aşıyor; derlenmedi.
 
+**Sunucu tarafı hazır (29 Kasım 2026, 25 Kasım'daki `feat/cevrimdisi-calisma` işi bu dala katıldı) `[K]`:**
+- Yerel HTTPS: `yerel_tls.py`, `araclar_yerel_sertifika.py` (projeye özel CA + sunucu sertifikası; `veri/tls/` depoya girmez), `QUAKEMIND_TLS=1` ile 8443. Gerçek TLS el sıkışması testte. CA ad kısıtı taşır (29 Kasım): yalnız yerel adlar ve özel IP'ler; kısıtsız CA'yı güvenilir kök olarak kuran bilgisayarda, anahtar sızarsa her site taklit edilebilirdi. Testte, CA anahtarıyla `example.com` için imzalanan sertifika gerçek TLS bağlantısında reddedildi `[Ö]`.
+- Konsol aynı kökenden: `konsol_sunucusu.py` (`QUAKEMIND_KONSOL=1`); `./start.sh --internetsiz` hepsini birlikte açar, laptopun IP'si sertifikada yoksa sunucu sertifikasını yeniler (CA korunur).
+- `GET /api/baglanti` ve konsolda **Profil › Telefon bağlantısı**: QR (adresler + CA parmak izi, parola/jeton yok), hazırlık listesi (`GET /api/internetsiz/hazirlik`, `araclar_internetsiz_hazirla.py`); üst çubukta "İnternetsiz" rozeti.
+- Ağ koruması (`internetsiz.py`): kip açıkken dış adres çözümlemesi API sürecinde ve analiz/metin işçilerinde reddedilir ve sayılır; merkez adresi (`QUAKEMIND_MERKEZ_URL`) muaf. 503 yanıtlarında `X-QuakeMind-Internetsiz: 1`.
+- `POST /api/sos` `Idempotency-Key` (kuyruktan tekrar yeni çağrı açmaz, çağrı kapandıktan sonra da; hız sınırına sayılmaz; farklı gövde 409) ve il paketi uçları `GET /api/il-paketi/...`.
+- Testler: `backend/tests/test_internetsiz_gosterim.py` (43). 29 Kasım, bu makinede (Windows, yeni venv, en güncel paketler) bütün backend testleri dosya dosya 234/234 geçti `[Ö]`. Aynı gün `--internetsiz` düzeninde (geçici sertifika ve veritabanı) sunucu açıldı: HTTPS 8443 yerel CA ile doğrulandı, sistem CA'larıyla reddedildi; konsol aynı adresten; yetkisiz uçlar 401; dış adrese çıkma denemesi 0; metin modeli 67 sn'de ısındı `[Ö]`. Gerçek telefonla denenmedi.
+- Sözleşme: `mobile/docs/BACKEND_INTEGRATION.md` "Yerel sunucu".
+
+**Kalan (Android):** QR okuyup yerel sunucuyu seçme ve yalnız o adresler için yerel CA'ya güvenme (G-16), istekleri sunucunun Wi-Fi ağına bağlama (G-19), verilerin Room'a taşınması (G-21), il paketinin cihazda saklanması (G-22), SOS kuyruğu ve SMS yedeği (G-23). Sonra gerçek telefonla S1 protokolü (`DEMO_CALISTIRMA.md` §8.4).
+
 ---
 
 ## J-197 🟡 Kendi yürüme ve araç ağımız yalnız 5 bölgede; diğer yerlerde rota internet ister
@@ -2449,3 +2461,4 @@ kimlikle. Başka belgelerdeki "EKSIKLER J-xxx" atıfları için kimliği burada 
 | 24 Kasım 2026 | **J-190** kapatıldı: Yol ve rota baştan; iki nokta (A/B) ve sıralı çok duraklı rota; hasar ekranının yarım çokgeni artık taşınmıyor; araç kapalı yoldan yalnız başka yol yoksa geçer ve söyler; kapanma eşleşmesi en yakın kenar + en az 3 nokta; kapanma durumu (kapalı / açıldı / yanlış alarm) konsoldan değişir, işlem kaydına ve canlı akışa gider. 186 test geçti. Madde arşivde. |
 | 24 Kasım 2026 | **J-191** kapatıldı: deprem riski ekranı baştan (il seçilince yalnız skora giren depremler ve hesap alanı; olasılıklar soru cümlesiyle; deprem listesi haritayla bağlı); harita noktaları uzakta sayılı kümeler (toplanma, sağlık, ekip, ihbar, SOS); logo genel duruma götürür. **J-192** açık madde: katalogda yer adlarında "?" (kaynak veride). |
 | 28 Kasım 2026 | **J-193** kapatıldı: `QUAKEMIND_INTERNETSIZ` kipi (dış servis uçları beklemeden 503, kitaplıklar ağa çıkmaz), ölçülen özellik matrisi `/api/internetsiz`, karo disk önbelleği (OAM, Esri; Google değil), internetsiz kipte uydu işçisi açılmıyor (arka uç 3 130 → 2 645 MB). **J-194** kapatıldı: merkez–saha eşitlemesi (tetikleyicili değişim günlüğü, yukarı hasar/kapanma/SOS/ihbar, aşağı hasar/kapanma, tatbikat gitmez); SOS yazması 0,045 → 0,078 ms. Bütün testler 189 geçti (dosya dosya, bellek tavanıyla). Açık maddeler: **J-195** (eşitleme kalanları), **J-196** (Android yerel sunucu), **J-197** (yol ağı 5 bölge), **J-198** (Pi donanımı). Telefonla saha denemesi yapılamadı: aynı Wi-Fi'dan bağlanılamıyor. |
+| 29 Kasım 2026 | 25 Kasım'da ayrı dalda (`feat/cevrimdisi-calisma`, push edilmemişti) yapılan internetsiz gösterim işi bu dala katıldı; iki kip `internetsiz.py`'de birleşti (`cevrimdisi.py` kalktı). Eklenenler J-196'da: yerel HTTPS, konsolun aynı kökenden sunulması, Telefon bağlantısı ekranı ve QR, ağ koruması, hazırlık denetimi, SOS `Idempotency-Key`, il paketi. Bu makinede venv kuruldu, modeller ve altlık indirildi, yürüme/araç ağı ve hizmet noktaları Türkiye PBF'inden üretildi; bütün backend testleri 234/234 geçti. Hazırlık denetiminde iki yanlış düzeltildi (hizmet noktası komutu, adres dizini yolu). |

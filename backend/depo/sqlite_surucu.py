@@ -341,6 +341,19 @@ CREATE TABLE IF NOT EXISTS hiz_sayaclari (
     zaman    REAL NOT NULL
 );
 CREATE INDEX IF NOT EXISTS ix_hiz_anahtar_zaman ON hiz_sayaclari(anahtar, zaman);
+
+-- SOS tekrar korumasi (G-23): internetsiz telefon SOS'u kuyruga alir ve
+-- baglanti gelince ayni Idempotency-Key ile yeniden gonderir. Ilk istek
+-- sunucuya ulasip yaniti yolda kaybolduysa ikinci gonderim yeni cagri acmaz;
+-- arada cagri kapandiysa da acmaz.
+CREATE TABLE IF NOT EXISTS sos_istemci_anahtarlari (
+    kullanici_id TEXT NOT NULL,
+    anahtar      TEXT NOT NULL,
+    istek_ozeti  TEXT NOT NULL,
+    sos_id       TEXT NOT NULL,
+    zaman        REAL NOT NULL,
+    PRIMARY KEY (kullanici_id, anahtar)
+);
 """
 
 
@@ -365,6 +378,15 @@ def islem_hash(onceki: str, zaman, yapan_id, yapan_ad, yapan_rol, tur, hedef_tur
 ACIK_GOREV = ("atandi", "yolda", "olay-yerinde")
 ACIK_GOREV_SQL = "('atandi','yolda','olay-yerinde')"
 GOREV_SIRASI = {"atandi": 0, "yolda": 1, "olay-yerinde": 2, "tamamlandi": 3}
+
+
+class SosTekrari(Exception):
+    """Ayni Idempotency-Key ile gelen SOS (G-23): yeni kayit acilmadi."""
+
+    def __init__(self, sos_id: str, istek_ozeti: str):
+        super().__init__(sos_id)
+        self.sos_id = sos_id
+        self.istek_ozeti = istek_ozeti
 
 
 class GorevHatasi(Exception):
@@ -1124,6 +1146,8 @@ class SqliteDepo(EsitlemeKarisimi):
         mahalle: str | None = None,
         kanal: str | None = None,
         ek: dict | None = None,
+        istemci_anahtari: str | None = None,
+        istek_ozeti: str | None = None,
     ) -> tuple[dict, bool]:
         """Hesap basina tek acik SOS (J-167 S-2).
 
@@ -1132,9 +1156,22 @@ class SqliteDepo(EsitlemeKarisimi):
         Bekleme suresi bozulmasin diye `zaman` (cagrinin geldigi an) DEGISMEZ;
         guncelleme sayisi ve zamani `ek`te tutulur. Kontrol ve yazma ayni
         kilitte: ayni anda gelen iki basis iki satir acamaz.
-        Doner: (kayit, guncellendi_mi)."""
+        Doner: (kayit, guncellendi_mi).
+
+        `istemci_anahtari` (G-23): bu kullanici bu anahtarla daha once SOS
+        gonderdiyse hicbir sey yazilmaz, `SosTekrari` firlatilir. Kontrol yazma
+        kilidinde: ayni anda gelen iki tekrar ikinci satir acamaz."""
         sira = {"kritik": 0, "yuksek": 1, "orta": 2}
+        if istemci_anahtari and not istek_ozeti:
+            raise ValueError("istemci_anahtari icin istek_ozeti gerekli")
         with self._yazma():
+            if istemci_anahtari:
+                onceki = self._baglanti.execute(
+                    "SELECT sos_id, istek_ozeti FROM sos_istemci_anahtarlari WHERE kullanici_id = ? AND anahtar = ?",
+                    (kullanici_id, istemci_anahtari),
+                ).fetchone()
+                if onceki is not None:
+                    raise SosTekrari(onceki["sos_id"], onceki["istek_ozeti"])
             acik = self._baglanti.execute(
                 """SELECT * FROM sos_cagrilari
                    WHERE kullanici_id = ? AND durum != 'kapandi'
@@ -1165,6 +1202,7 @@ class SqliteDepo(EsitlemeKarisimi):
                        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
                     tuple(kayit.values()),
                 )
+                self._sos_anahtari_yaz(kullanici_id, istemci_anahtari, istek_ozeti, kayit["id"])
                 self._baglanti.commit()
                 return kayit, False
 
@@ -1192,8 +1230,25 @@ class SqliteDepo(EsitlemeKarisimi):
                     eski["id"],
                 ),
             )
+            self._sos_anahtari_yaz(kullanici_id, istemci_anahtari, istek_ozeti, eski["id"])
             self._baglanti.commit()
         return self.sos_bul(eski["id"]), True
+
+    def _sos_anahtari_yaz(self, kullanici_id, anahtar, ozet, sos_id) -> None:
+        """Yazma kilidi icinde cagrilir (commit cagirana ait)."""
+        if not anahtar:
+            return
+        self._baglanti.execute(
+            "INSERT INTO sos_istemci_anahtarlari (kullanici_id, anahtar, istek_ozeti, sos_id, zaman) VALUES (?,?,?,?,?)",
+            (kullanici_id, anahtar, ozet, sos_id, time.time()),
+        )
+
+    def sos_istemci_anahtari(self, kullanici_id: str, anahtar: str) -> Optional[dict]:
+        """Bu kullanicinin bu anahtarla actigi/guncelledigi SOS (yoksa None)."""
+        return self._tek(
+            "SELECT sos_id, istek_ozeti FROM sos_istemci_anahtarlari WHERE kullanici_id = ? AND anahtar = ?",
+            (kullanici_id, anahtar),
+        )
 
     # ---- hiz sinirlari (J-167 S-1, S-2) ---------------------------------
 

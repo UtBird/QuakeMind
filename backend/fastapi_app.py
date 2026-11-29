@@ -21,9 +21,11 @@ from fastapi.middleware.cors import CORSMiddleware
 from starlette.middleware.gzip import GZipMiddleware
 from starlette.types import ASGIApp, Receive, Scope, Send
 
-import cekirdek as ck
-from uclar import (
+import cekirdek as ck  # noqa: E402
+import konsol_sunucusu  # noqa: E402
+from uclar import (  # noqa: E402
     afetzede_cevre,
+    baglanti,
     kapanma_durum,
     altlik,
     bildirim,
@@ -39,6 +41,7 @@ from uclar import (
     guzergah,
     hasar_analiz,
     ihbar,
+    il_paketi,
     islem,
     kamera,
     kapanma,
@@ -86,6 +89,8 @@ for modul in (
     altlik,
     yerler,
     afetzede_cevre,
+    baglanti,
+    il_paketi,
     kapanma_durum,
     ihbar,
     guvenlik,
@@ -154,12 +159,22 @@ app.add_middleware(
     allow_headers=["authorization", "content-type", "idempotency-key"],
 )
 
+# Internetsiz gosterimde konsol da bu sunucudan gelir (G-20). Yalniz
+# QUAKEMIND_KONSOL=1 iken; canlida konsolu nginx verir.
+if konsol_sunucusu.acik():
+    app.add_middleware(konsol_sunucusu.KonsolSunucusu)
+
 
 if __name__ == "__main__":
     import uvicorn
 
+    import yerel_tls
+
+    # QUAKEMIND_TLS=1: yerel agda HTTPS (G-17); sertifika araclar_yerel_sertifika.py ile uretilir.
+    tls = yerel_tls.uvicorn_ayarlari() or {}
     uvicorn.run(
         app,
         host=os.environ.get("QUAKEMIND_HOST", "127.0.0.1"),
-        port=int(os.environ.get("QUAKEMIND_PORT", "8000")),
+        port=int(os.environ.get("QUAKEMIND_PORT", "8443" if tls else "8000")),
+        **tls,
     )
