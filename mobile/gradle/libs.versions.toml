@@ -78,6 +78,8 @@ turbine = { module = "app.cash.turbine:turbine", version.ref = "turbine" }
 androidx-benchmark-macro = { module = "androidx.benchmark:benchmark-macro-junit4", version.ref = "benchmark" }
 androidx-test-runner = { module = "androidx.test:runner", version.ref = "testRunner" }
 androidx-uiautomator = { module = "androidx.test.uiautomator:uiautomator", version.ref = "uiautomator" }
+# Gömülü QR modeli: Play hizmetlerinden model indirmez, internetsiz çalışır (J-196).
+mlkit-barcode-scanning = { module = "com.google.mlkit:barcode-scanning", version = "17.3.0" }
 openmapview-compose = { module = "de.afarber:openmapview-compose", version.ref = "openMapView" }
 
 [plugins]

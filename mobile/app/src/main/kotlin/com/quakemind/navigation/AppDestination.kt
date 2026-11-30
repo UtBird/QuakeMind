@@ -18,4 +18,5 @@ import kotlinx.serialization.Serializable
 @Serializable data object SafetyRoute
 @Serializable data object ChecklistRoute
 @Serializable data object OperationsRoute
+@Serializable data object YerelSunucuRoute
 @Serializable data class IncidentDetailRoute(val id: String)

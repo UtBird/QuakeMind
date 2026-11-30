@@ -97,6 +97,24 @@ yazılacak (görevler G-16, G-19, G-21, G-22, G-23). Gösterim düzeni `DEMO_CAL
 Laptop `./start.sh --internetsiz` ile açılınca sunucu `https://<laptop IP>:8443/` adresinde,
 projeye özel yerel bir sertifika otoritesinin (CA) imzaladığı sertifikayla dinler.
 
+### Uygulamadaki durum (30 Kasım 2026, J-196)
+
+Yapıldı `[K]` (dal `android-yerel-sunucu`):
+
+| Parça | Kod |
+|---|---|
+| QR çözme ve doğrulama (yalnız https + yerel ad/özel IP, parmak izi biçimi) | `core/network/.../yerel/QrSunucuBilgisi.kt` |
+| Yalnız QR'daki CA'ya güven; sistem CA'ları yerel adreste yok, TLS denetimi kapanmaz | `yerel/YerelCaGuveni.kt` |
+| İstekleri Wi-Fi ağına bağlama (G-19), internet yeteneği aranmaz | `yerel/WifiAgi.kt` |
+| Seçilen sunucu cihazda kalır; `BackendClient` adresi, oturumu ve istemciyi buna göre seçer | `yerel/SunucuSecimi.kt`, `real/BackendClient.kt` |
+| Oturum sunucuya göre ayrı; başka CA'lı yerel sunucu seçilince eski yerel oturum silinir | `real/BackendClient.kt` |
+| `X-QuakeMind-Internetsiz: 1` ile gelen 503 "bu özellik internetsiz kullanılamıyor" diye yazılır | `real/BackendClient.kt` |
+| Ekran: giriş ekranında "Yerel sunucuya bağlan (QR)", Profil › Sunucu; kamera (ML Kit gömülü model, internetsiz) ya da QR metnini yapıştırma | `app/.../feature/sunucu/` |
+
+Yapılmadı `[Y]`: kuyruktaki ihbarın hangi sunucuya ait olduğunu bilmesi (gönderim anında seçili
+sunucuya gider), `NetworkMonitor`'un sunucuya ulaşılabilirliğe bakması, Room (G-21), il paketini
+saklama (G-22), SOS kuyruğu ve SMS yedeği (G-23).
+
 ### QR kodu (G-16)
 
 Konsol **Profil › Telefon bağlantısı** ekranında QR gösterir; içeriği `GET /api/baglanti`

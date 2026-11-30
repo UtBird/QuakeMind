@@ -34,6 +34,7 @@ import com.quakemind.feature.preparedness.checklist.ChecklistRoute
 import com.quakemind.feature.preparedness.risk.RiskRoute
 import com.quakemind.feature.profile.ProfileRoute
 import com.quakemind.feature.report.ReportRoute
+import com.quakemind.feature.sunucu.YerelSunucuRoute
 
 @Composable
 fun AppNavHost(
@@ -92,6 +93,21 @@ fun AppNavHost(
                 onSuccess = {
                     navController.navigate(HomeRoute) { popUpTo(AuthRoute) { inclusive = true } }
                 },
+                onYerelSunucu = { navController.navigate(YerelSunucuRoute) },
+            )
+        }
+
+        // İnternet yokken laptopun erişim noktasındaki sunucuya bağlanma (J-196).
+        // Sunucu değişince oturum da değişir: giriş ekranına, geri yığını temizlenerek.
+        composable<YerelSunucuRoute> {
+            YerelSunucuRoute(
+                onBack = { navController.popBackStack() },
+                onGiris = {
+                    navController.navigate(AuthRoute) {
+                        popUpTo(0) { inclusive = true }
+                        launchSingleTop = true
+                    }
+                },
             )
         }
 
@@ -141,6 +157,7 @@ fun AppNavHost(
             ProfileRoute(
                 onBack = { navController.popBackStack() },
                 onOperations = { navController.navigate(OperationsRoute) },
+                onYerelSunucu = { navController.navigate(YerelSunucuRoute) },
                 darkTheme = currentDarkTheme.value,
                 onDarkThemeChange = updateDarkTheme.value,
             )

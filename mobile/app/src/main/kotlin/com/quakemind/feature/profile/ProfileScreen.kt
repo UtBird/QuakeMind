@@ -9,6 +9,7 @@ import androidx.compose.material.icons.outlined.SupportAgent
 import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.DarkMode
+import androidx.compose.material.icons.outlined.Router
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -28,6 +29,7 @@ fun ProfileScreen(
     state: ProfileUiState,
     onOperations: () -> Unit,
     onBack: (() -> Unit)? = null,
+    onYerelSunucu: (() -> Unit)? = null,
     darkTheme: Boolean = false,
     onDarkThemeChange: ((Boolean) -> Unit)? = null,
 ) {
@@ -77,6 +79,24 @@ fun ProfileScreen(
                                 Text("Koyu tema", modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
                                 Switch(checked = darkTheme, onCheckedChange = null)
                             }
+                        }
+                    }
+                }
+            }
+            if (onYerelSunucu != null) {
+                item(key = "server", contentType = "action") {
+                    QuakeCard(onClick = onYerelSunucu) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Icon(Icons.Outlined.Router, null, tint = AfetAccent)
+                            Column(Modifier.weight(1f)) {
+                                Text("Sunucu", style = MaterialTheme.typography.titleMedium)
+                                Text(
+                                    state.yerelSunucu?.let { "Yerel sunucu: $it" } ?: "Canlı sunucu · internet yoksa yerel sunucuya bağlan",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = Zinc500,
+                                )
+                            }
+                            Icon(Icons.Outlined.ChevronRight, null)
                         }
                     }
                 }

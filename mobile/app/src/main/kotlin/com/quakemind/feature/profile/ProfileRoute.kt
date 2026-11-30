@@ -8,6 +8,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 @Composable
 fun ProfileRoute(
     onOperations: () -> Unit,
+    onYerelSunucu: () -> Unit,
     onBack: () -> Unit,
     darkTheme: Boolean,
     onDarkThemeChange: (Boolean) -> Unit,
@@ -17,6 +18,7 @@ fun ProfileRoute(
     ProfileScreen(
         state = state,
         onOperations = onOperations,
+        onYerelSunucu = onYerelSunucu,
         onBack = onBack,
         darkTheme = darkTheme,
         onDarkThemeChange = onDarkThemeChange,

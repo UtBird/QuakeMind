@@ -2083,6 +2083,16 @@ Temel ölçüm de yeniden koşuldu (`benchmark/reports/sqlite_yuk_2026-11-13_son
 
 **Kalan (Android):** QR okuyup yerel sunucuyu seçme ve yalnız o adresler için yerel CA'ya güvenme (G-16), istekleri sunucunun Wi-Fi ağına bağlama (G-19), verilerin Room'a taşınması (G-21), il paketinin cihazda saklanması (G-22), SOS kuyruğu ve SMS yedeği (G-23). Sonra gerçek telefonla S1 protokolü (`DEMO_CALISTIRMA.md` §8.4).
 
+
+**Android tarafı (30 Kasım 2026, dal `android-yerel-sunucu`) `[K]`.** QR çözme (yalnız https + yerel adres), yalnız QR'daki CA'ya güven, istekleri Wi-Fi ağına bağlama, sunucuya göre ayrı oturum, internetsiz 503 mesajı; giriş ekranında "Yerel sunucuya bağlan (QR)", Profil › Sunucu. Birim testleri 13/13 (`core/network` `QrSunucuCozucuTest`, `YerelCaGuveniTest`). Debug APK bu makinede derlendi (JDK 21 `/opt/android-studio/jbr`, Gradle 1,5 GB + Kotlin 1 GB, en çok 3,2 GB). Ayrıntı `mobile/docs/BACKEND_INTEGRATION.md` "Uygulamadaki durum".
+
+**Saha denemesi — hâlâ bağlanmıyor `[Ö]`** (30 Kasım, S24 Ultra, Linux NetworkManager erişim noktası):
+- Telefon erişim noktasına bağlanıyor ve adres alıyor (`10.42.0.253`, sonra `10.42.0.112`), ama sunucu günlüğünde telefondan tek istek yok.
+- İlk denemede güvenlik duvarında 10.42 izni yoktu (22:54'te eklendi). İkinci denemede izin vardı, yine istek yok.
+- **Dizüstünün kendisinden** `https://10.42.0.1:8443/api/hazir` zaman aşımına düşüyor; `https://127.0.0.1:8443` 200 dönüyor; sunucu `0.0.0.0:8443`'te dinliyor. Yani paket uygulamaya gelmeden dizüstünde, erişim noktası arayüzünde düşüyor (ufw/nftables ya da NetworkManager'ın paylaşım kuralları). Uygulamanın kodu bu noktada devreye girmiyor.
+- Uygulamada bulunan ve düzeltilen: Wi-Fi ağı ilk istekten sonra bulunuyordu (ilk deneme mobil veriden gidebiliyordu); hata mesajı yalnız son adresi yazıyordu, artık her adres için nedeni.
+- Sıradaki: `sudo ufw status verbose` ve `sudo nft list ruleset` ile erişim noktası arayüzündeki kuralı bulmak; `ufw allow in on wlp0s20f3 to any port 8443` denemek.
+
 ---
 
 ## J-197 🟡 Kendi yürüme ve araç ağımız yalnız 5 bölgede; diğer yerlerde rota internet ister

@@ -58,6 +58,8 @@ fun AuthScreen(
     isBusy: Boolean = false,
     error: String? = null,
     onClearError: () -> Unit = {},
+    yerelSunucu: String? = null,
+    onYerelSunucu: (() -> Unit)? = null,
 ) {
     var registering by rememberSaveable { mutableStateOf(false) }
     var email by rememberSaveable { mutableStateOf("") }
@@ -191,6 +193,22 @@ fun AuthScreen(
                     modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                 ) {
                     Text("Misafir Oturumu Aç (Acil Mod)", textAlign = TextAlign.Center)
+                }
+                if (onYerelSunucu != null) {
+                    TextButton(
+                        onClick = {
+                            focusManager.clearFocus()
+                            onYerelSunucu()
+                        },
+                        enabled = !isBusy,
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                    ) {
+                        Text(
+                            if (yerelSunucu == null) "İnternet yok mu? Yerel sunucuya bağlan (QR)"
+                            else "Yerel sunucu: $yerelSunucu — değiştir",
+                            textAlign = TextAlign.Center,
+                        )
+                    }
                 }
             }
 

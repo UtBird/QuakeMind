@@ -2,9 +2,15 @@ package com.quakemind.core.network.real
 
 import android.content.Context
 import com.quakemind.core.network.BuildConfig
+import com.quakemind.core.network.yerel.QrSunucuBilgisi
+import com.quakemind.core.network.yerel.SunucuSecimi
+import com.quakemind.core.network.yerel.WifiAgi
+import com.quakemind.core.network.yerel.YerelCaGuveni
+import com.quakemind.core.network.yerel.YerelSunucu
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
@@ -41,22 +47,107 @@ internal fun JsonElement?.bool(): Boolean = string()?.toBooleanStrictOrNull() ==
  */
 @Singleton
 class BackendClient @Inject constructor(
-    @ApplicationContext context: Context,
+    @ApplicationContext private val context: Context,
     private val http: OkHttpClient,
+    private val sunucuSecimi: SunucuSecimi,
+    private val wifiAgi: WifiAgi,
 ) {
-    private val prefs = context.getSharedPreferences("quakemind_backend_session", Context.MODE_PRIVATE)
+    // Oturum sunucuya göre ayrı tutulur (J-196): canlı sunucunun jetonu yerel sunucuya,
+    // yerel sunucununki canlıya gönderilmez. Yerel oturum CA parmak iziyle bağlıdır;
+    // başka bir yerel sunucu (başka CA) seçilince eski yerel oturum silinir.
+    private val canliPrefs = context.getSharedPreferences("quakemind_backend_session", Context.MODE_PRIVATE)
+    private val yerelPrefs = context.getSharedPreferences("quakemind_backend_session_yerel", Context.MODE_PRIVATE)
+    private val prefs get() = if (sunucuSecimi.yerel() != null) yerelPrefs else canliPrefs
     private val tokenCipher = SessionTokenCipher()
     private val json = Json { ignoreUnknownKeys = true }
-    private val baseUrl = BuildConfig.API_BASE_URL.trimEnd('/') + "/"
+    private val canliAdres = BuildConfig.API_BASE_URL.trimEnd('/') + "/"
+    private val baseUrl get() = sunucuSecimi.yerel()?.adres ?: canliAdres
     private val renewalLock = Any()
-    private val inferenceHttp by lazy {
-        http.newBuilder()
+    private val inferenceHttp by lazy { cikarimIstemcisi(http) }
+
+    private fun cikarimIstemcisi(temel: OkHttpClient): OkHttpClient =
+        temel.newBuilder()
             .readTimeout(150, TimeUnit.SECONDS)
             .callTimeout(180, TimeUnit.SECONDS)
             .build()
+
+    /** Yerel sunucu istemcileri: yalnız QR'daki CA'ya güvenir, soketleri Wi-Fi ağından açar. */
+    private class YerelIstemciler(val ca: String, val normal: OkHttpClient, val cikarim: OkHttpClient)
+    @Volatile private var yerelIstemciler: YerelIstemciler? = null
+
+    private fun yerelIstemciler(ca: String): YerelIstemciler {
+        yerelIstemciler?.takeIf { it.ca == ca }?.let { return it }
+        wifiAgi.izle()
+        val guven = YerelCaGuveni(ca)
+        val normal = http.newBuilder()
+            .sslSocketFactory(guven.soketFabrikasi(), guven)
+            .socketFactory(wifiAgi.soketFabrikasi)
+            .build()
+        return YerelIstemciler(ca, normal, cikarimIstemcisi(normal)).also { yerelIstemciler = it }
     }
+
     private val _profiles = MutableStateFlow(savedProfile())
     val profiles = _profiles.asStateFlow()
+
+    /** null = canlı sunucu. */
+    val sunucu: StateFlow<YerelSunucu?> get() = sunucuSecimi.secili
+
+    /**
+     * QR'daki adresleri sırayla `GET /api/hazir` ile dener; ilk 200 veren seçilir
+     * ve uygulama bundan sonra o sunucuyla konuşur. Hiçbiri yanıt vermezse son
+     * hatanın açıklamasıyla IOException.
+     */
+    suspend fun yerelSunucuyaBaglan(bilgi: QrSunucuBilgisi): YerelSunucu = withContext(Dispatchers.IO) {
+        val deneme = yerelIstemciler(bilgi.caParmakIzi).normal.newBuilder()
+            .connectTimeout(5, TimeUnit.SECONDS)
+            .callTimeout(10, TimeUnit.SECONDS)
+            .retryOnConnectionFailure(false)
+            .build()
+        val wifiVar = wifiAgi.guncelAg() != null
+        val hatalar = mutableListOf<String>()
+        for (adres in bilgi.adresler) {
+            try {
+                deneme.newCall(Request.Builder().url(adres + "api/hazir").build()).execute().use { yanit ->
+                    if (yanit.code == 200) {
+                        val secilen = YerelSunucu(adres, bilgi.caParmakIzi)
+                        if (yerelPrefs.getString("ca", null) != secilen.caParmakIzi) {
+                            yerelPrefs.edit().clear().putString("ca", secilen.caParmakIzi).commit()
+                        }
+                        sunucuSecimi.sec(secilen)
+                        _profiles.value = savedProfile()
+                        return@withContext secilen
+                    }
+                    hatalar += "• $adres: yanıt verdi ama hazır değil (HTTP ${yanit.code})."
+                }
+            } catch (e: IOException) {
+                hatalar += "• $adres: ${baglantiHatasi(e)}"
+            }
+        }
+        val ozet = if (wifiVar) {
+            "Sunucuya ulaşılamadı."
+        } else {
+            "Telefon bir Wi-Fi ağına bağlı görünmüyor. Laptopun erişim noktasına bağlanıp yeniden dene."
+        }
+        throw IOException((listOf(ozet) + hatalar).joinToString("\n"))
+    }
+
+    /** Bağlantı hatasını nedeniyle, kullanıcının yapabileceği şeyle anlatır. */
+    private fun baglantiHatasi(e: IOException): String = when {
+        e is javax.net.ssl.SSLException || e.cause is java.security.cert.CertificateException ->
+            "sertifika doğrulanamadı (${(e.cause ?: e).message}). Konsoldaki QR'ı yeniden okut."
+        e is java.net.SocketTimeoutException || e.cause is java.net.SocketTimeoutException ->
+            "zaman aşımı. Telefon bu adresin ağında değil ya da laptopun güvenlik duvarı 8443'ü engelliyor."
+        e is java.net.ConnectException ->
+            "bağlantı reddedildi. Laptopta sunucu çalışıyor mu (./saha_denemesi/baslat.sh)?"
+        e is java.net.NoRouteToHostException || e is java.net.UnknownHostException ->
+            "bu adrese yol yok. Telefon laptopun erişim noktasına bağlı mı?"
+        else -> "ulaşılamadı (${e::class.java.simpleName}: ${e.message})."
+    }
+
+    fun canliSunucuyaDon() {
+        sunucuSecimi.canliyaDon()
+        _profiles.value = savedProfile()
+    }
 
     val isSignedIn: Boolean
         get() = prefs.contains("access_encrypted") || prefs.contains("access")
@@ -196,11 +287,17 @@ class BackendClient @Inject constructor(
         }
         if (withCookie) cookie()?.let { requestBuilder.header("Cookie", it) }
         idempotencyKey?.let { requestBuilder.header("Idempotency-Key", it) }
-        val selectedHttp = if (path.startsWith("api/afetzede/fotograf-analiz") ||
+        val cikarim = path.startsWith("api/afetzede/fotograf-analiz") ||
             path.startsWith("api/afetzede/metin-analiz") ||
             path.startsWith("api/risk/predict") ||
             path.startsWith("api/road_damage/") ||
-            path.startsWith("api/afetzede/rota")) inferenceHttp else http
+            path.startsWith("api/afetzede/rota")
+        val yerel = sunucuSecimi.yerel()?.let { yerelIstemciler(it.caParmakIzi) }
+        val selectedHttp = when {
+            yerel != null -> if (cikarim) yerel.cikarim else yerel.normal
+            cikarim -> inferenceHttp
+            else -> http
+        }
         return selectedHttp.newCall(requestBuilder.build()).execute().use { response ->
             val rawBody = response.body?.string().orEmpty()
             val data: JsonElement? = if (rawBody.isBlank()) null else try {
@@ -211,6 +308,11 @@ class BackendClient @Inject constructor(
             }
             if (!response.isSuccessful) {
                 val detail = data.obj()?.get("detail").string()
+                // Sunucu internetsiz kipte: dış servise bağlı uç beklemeden 503 döner.
+                // "Sunucuya ulaşılamadı" değil, "bu özellik internetsiz kullanılamıyor".
+                if (response.code == 503 && response.header("X-QuakeMind-Internetsiz") == "1") {
+                    throw BackendException(503, detail ?: "Bu özellik internetsiz kullanılamıyor.")
+                }
                 throw BackendException(
                     response.code,
                     detail ?: when (response.code) {
