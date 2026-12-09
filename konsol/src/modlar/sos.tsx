@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react'
 import { Amac, Bolum, HazirSecenekler, SuAn, Teknik, VeriYok } from '@/kabuk/Panel'
 import { Micro, Rozet } from '@/kabuk/parcalar'
 import { useSorguAraligi, useZaman } from '@/durum/zamanDurumu'
-import { ONCELIK_ADI, ONCELIK_TON, useSosCagrilari, type SosCagrisi, sosEkBilgi } from '@/veri/sorgular'
+import { ONCELIK_ADI, ONCELIK_TON, useSosCagrilari, type SosCagrisi, sosEkBilgi, p2pMetni } from '@/veri/sorgular'
 import { acikGorev, useEkipler, useSosKapat } from '@/veri/gorev'
 import { useKonsol, type SosSuzgeci } from '@/durum/konsolDurumu'
 import { useHarita } from '@/harita/HaritaKabugu'
@@ -168,6 +168,12 @@ export function SosSag() {
                   {ek.yaklasik && (
                     <span className="mt-0.5 block text-small text-ink">Dikkat: {ek.konum}</span>
                   )}
+                  {c.p2p && (
+                    <span className="mt-0.5 block text-small text-ink-2">
+                      {p2pMetni(c.p2p)}
+                      {!c.p2p.dogrulanmis && <span className="text-ink"> · doğrulanmamış cihaz</span>}
+                    </span>
+                  )}
                 </button>
               )
             })}
@@ -254,6 +260,19 @@ export function SosDetayi({ cagri: c }: { cagri: SosCagrisi }) {
           </dd>
           <dt className="text-ink-3">Geldi</dt>
           <dd className="font-mono text-ink">{tarihSaat(c.zaman)}</dd>
+          {c.p2p && (
+            <>
+              <dt className="text-ink-3">Nasıl geldi</dt>
+              <dd className="text-ink">
+                {p2pMetni(c.p2p)}
+                <span className="block text-small text-ink-3">
+                  {c.p2p.dogrulanmis
+                    ? 'Gönderen cihaz bir hesaba bağlı.'
+                    : 'Gönderen cihaz hiçbir hesaba bağlı değil: kimliği doğrulanmadı. Sahte olabilir ama gerçek bir çağrı da olabilir.'}
+                </span>
+              </dd>
+            </>
+          )}
           {!!c.guncellemeSayisi && (
             <>
               <dt className="text-ink-3">Yeniden gönderdi</dt>

@@ -56,6 +56,8 @@ export type BildirimKaydi = Bildirim & {
   gonderen: string | null
   kaldirildi: number | null
   kaldiran: string | null
+  /** Yalnız yayın yanıtında: telefonlar arası (P2P) imzalı duyuru da üretildi mi. */
+  p2pDuyuru?: boolean
 }
 
 export type BildirimIstegi = {

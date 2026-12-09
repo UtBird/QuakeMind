@@ -23,6 +23,7 @@ from threading import Lock
 from typing import Any, Iterable, Optional
 
 from .esitleme_tablolari import EsitlemeKarisimi
+from .p2p_tablolari import P2PKarisimi
 
 SEMA = """
 CREATE TABLE IF NOT EXISTS kullanicilar (
@@ -411,7 +412,7 @@ def _satirlar(rows: Iterable[sqlite3.Row]) -> list[dict]:
     return [dict(r) for r in rows]
 
 
-class SqliteDepo(EsitlemeKarisimi):
+class SqliteDepo(EsitlemeKarisimi, P2PKarisimi):
     """Tek YAZMA baglantisi + is parcacigi basina OKUMA baglantisi (J-158).
 
     Eskiden okuma da yazma da tek baglantida, tek kilitle siraya giriyordu:
@@ -439,6 +440,8 @@ class SqliteDepo(EsitlemeKarisimi):
             self._sutunlari_tamamla()
             # Esitleme gunlugu ve merkez tablolari (depo/esitleme_tablolari.py).
             self._esitleme_semasi()
+            # P2P zarflari, cihazlar, duyurular (depo/p2p_tablolari.py).
+            self._p2p_semasi()
             # Eski SQLite dosyalarinda yeni sutunlar _sutunlari_tamamla'dan
             # sonra var olur. Her kullanicinin tekrar-istek anahtari benzersizdir.
             self._baglanti.execute(
@@ -853,6 +856,11 @@ class SqliteDepo(EsitlemeKarisimi):
                FROM kullanicilar ORDER BY olusturuldu DESC"""
         )
 
+    def etkin_rol_sayilari(self) -> dict[str, int]:
+        """Askida olmayan hesaplarin rol basina sayisi (hazirlik denetimi, S-13)."""
+        return {r["rol"]: int(r["n"]) for r in self._oku(
+            "SELECT rol, COUNT(*) AS n FROM kullanicilar WHERE askida = 0 GROUP BY rol")}
+
     def kullanici_sayisi(self) -> int:
         satir = self._tek("SELECT COUNT(*) AS n FROM kullanicilar")
         return int(satir["n"]) if satir else 0
@@ -1242,6 +1250,28 @@ class SqliteDepo(EsitlemeKarisimi):
             "INSERT INTO sos_istemci_anahtarlari (kullanici_id, anahtar, istek_ozeti, sos_id, zaman) VALUES (?,?,?,?,?)",
             (kullanici_id, anahtar, ozet, sos_id, time.time()),
         )
+
+    def en_yeni_kayit_zamani(self) -> Optional[float]:
+        """SOS, ihbar ve hasar kayitlarinin en yenisi (s). Saat denetimi icin
+        (O-5): saat bundan gerideyse saat geri kaymistir. Her biri zaman
+        indeksinden tek okuma."""
+        zamanlar = [
+            self._tek(f"SELECT MAX(zaman) AS z FROM {t}")["z"]
+            for t in ("sos_cagrilari", "ihbarlar", "hasar_noktalari")
+        ]
+        zamanlar = [z for z in zamanlar if z is not None]
+        return max(zamanlar) if zamanlar else None
+
+    def sos_istemci_anahtarlarini_buda(self, gun: float = 30.0) -> int:
+        """S-11: tekrar koruma anahtarlari sinirsiz buyumesin. 30 gunden eski
+        anahtar silinir: telefon kuyrugu bir SOS'u 30 gun sonra yeniden
+        gondermez (sozlesme: kuyruk en cok 72 saat tutar). Acilista cagrilir."""
+        with self._yazma():
+            n = self._baglanti.execute(
+                "DELETE FROM sos_istemci_anahtarlari WHERE zaman < ?", (time.time() - gun * 86400,)
+            ).rowcount
+            self._baglanti.commit()
+        return n
 
     def sos_istemci_anahtari(self, kullanici_id: str, anahtar: str) -> Optional[dict]:
         """Bu kullanicinin bu anahtarla actigi/guncelledigi SOS (yoksa None)."""

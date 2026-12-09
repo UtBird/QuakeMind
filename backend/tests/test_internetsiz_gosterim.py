@@ -118,6 +118,43 @@ def test_koruma_dis_adresi_hemen_reddeder_ve_sayar(kip):
     assert socket.getaddrinfo("127.0.0.1", 80)
 
 
+def test_ham_soket_ve_gethostbyname_de_korunur(kip, monkeypatch):
+    """G-6: ad cozmeden IP'ye baglanan kod ve gethostbyname de engellenir."""
+    with pytest.raises(socket.gaierror):
+        socket.gethostbyname("huggingface.co")
+    with pytest.raises(socket.gaierror):
+        socket.gethostbyname_ex("overpass-api.de")
+    s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    try:
+        t0 = time.perf_counter()
+        with pytest.raises(ConnectionRefusedError):
+            s.connect(("1.1.1.1", 443))
+        assert s.connect_ex(("9.9.9.9", 53)) != 0
+        assert time.perf_counter() - t0 < 0.5
+    finally:
+        s.close()
+    assert kip.engellenenler()["1.1.1.1"] == 1 and kip.engellenenler()["9.9.9.9"] == 1
+    # Yerel baglanti etkilenmez: dinleyen bir yerel sokete baglanilir.
+    dinleyen = socket.socket()
+    dinleyen.bind(("127.0.0.1", 0))
+    dinleyen.listen(1)
+    with socket.create_connection(dinleyen.getsockname(), timeout=2):
+        pass
+    dinleyen.close()
+
+
+def test_izinli_merkezin_cozulen_ipsine_baglanilir(kip, monkeypatch):
+    """Merkez adi internetteki bir IP'ye cozulur; o IP'ye baglanti engellenmez."""
+    monkeypatch.setenv("QUAKEMIND_MERKEZ_URL", "https://merkez.ornek.com")
+    monkeypatch.setattr(kip, "_ozgun_getaddrinfo",
+                        lambda *a, **k: [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("93.184.216.34", 443))])
+    assert socket.getaddrinfo("merkez.ornek.com", 443)
+    s = socket.socket()
+    assert kip._dis_ip_mi(s, ("93.184.216.34", 443)) is False
+    assert kip._dis_ip_mi(s, ("93.184.216.35", 443)) is True
+    s.close()
+
+
 def test_requests_dis_istek_hemen_hata_verir(kip):
     import requests
 
@@ -133,22 +170,48 @@ def test_kip_kapaliyken_koruma_kurulmaz(monkeypatch):
     monkeypatch.setenv("QUAKEMIND_INTERNETSIZ", "0")
     internetsiz.ag_korumasi_kur()
     assert socket.getaddrinfo is internetsiz._ozgun_getaddrinfo
+    assert socket.socket.connect is internetsiz._ozgun_connect
     internetsiz.dis_servis_gerekli("osrm")  # firlatmaz
 
 
-def test_kipi_uygula_ag_korumasini_kurar(monkeypatch):
+def test_kipi_uygula_ag_korumasini_kurar(monkeypatch, tmp_path):
     import internetsiz
 
     for d in ("HF_HUB_OFFLINE", "TRANSFORMERS_OFFLINE", "HF_DATASETS_OFFLINE", "QUAKEMIND_OFFLINE_ONLY"):
         monkeypatch.delenv(d, raising=False)
     monkeypatch.setenv("QUAKEMIND_INTERNETSIZ", "1")
+    # Onceki calismanin sayac dosyasi acilista silinir (sayac "bu acilistan beri").
+    (tmp_path / "999999.json").write_text('{"surec":"api","pid":999999,"engellenen":{"x.com":1}}')
+    monkeypatch.setenv("QUAKEMIND_ENGEL_DIZINI", str(tmp_path))
     try:
         assert internetsiz.kipi_uygula() is True
         assert os.environ["HF_HUB_OFFLINE"] == "1"
         assert os.environ["TRANSFORMERS_OFFLINE"] == "1"
         assert socket.getaddrinfo is not internetsiz._ozgun_getaddrinfo
+        assert not (tmp_path / "999999.json").exists()
     finally:
         internetsiz.ag_korumasini_kaldir()
+
+
+def test_engel_sayaci_iscileri_de_sayar(kip, monkeypatch, tmp_path):
+    """S-4: isci surecinin engelledigi adres de hazirlik ekranina gelir."""
+    import json as _json
+
+    monkeypatch.setenv("QUAKEMIND_ENGEL_DIZINI", str(tmp_path))
+    with pytest.raises(socket.gaierror):
+        socket.getaddrinfo("huggingface.co", 443)
+    assert (tmp_path / f"{os.getpid()}.json").exists()
+    # Baska bir surec (uydu iscisi) dosyasini yazmis olsun.
+    (tmp_path / "4242.json").write_text(_json.dumps(
+        {"surec": "uydu-iscisi", "pid": 4242, "engellenen": {"huggingface.co": 2, "overpass-api.de": 1}}))
+    assert kip.engellenenler() == {"huggingface.co": 1}
+    assert kip.engellenenler(tum=True) == {"huggingface.co": 3, "overpass-api.de": 1}
+    from uclar import baglanti
+
+    c = _istemci(baglanti)
+    v = c.get("/api/internetsiz/hazirlik", headers=_jeton("koord-s4@t.local", "koordinator")).json()
+    assert v["engellenenDisIstek"] == {"huggingface.co": 3, "overpass-api.de": 1}
+    assert {d["surec"] for d in v["engellenenSurecler"]} == {"api", "uydu-iscisi"}
 
 
 # --- dis servise bagli uclar ----------------------------------------------------
@@ -357,7 +420,8 @@ def _yaprak_imzala(yt, adlar=(), ipler=(), ca=None, ca_anahtar=None):
     san = [x509.DNSName(a) for a in adlar] + [x509.IPAddress(ipaddress.ip_address(i)) for i in ipler]
     sertifika = (
         x509.CertificateBuilder()
-        .subject_name(x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, (list(adlar) or ["x"])[0])]))
+        .subject_name(x509.Name([x509.NameAttribute(NameOID.ORGANIZATION_NAME, yt.KURUM),
+                                 x509.NameAttribute(NameOID.COMMON_NAME, (list(adlar) or ["x"])[0])]))
         .issuer_name(ca.subject).public_key(anahtar.public_key())
         .serial_number(x509.random_serial_number())
         .not_valid_before(simdi - dt.timedelta(minutes=5)).not_valid_after(simdi + dt.timedelta(days=1))
@@ -455,6 +519,154 @@ def test_kisitsiz_eski_ca_uyari_verir(tls_dizini, monkeypatch):
     assert yt.durum()["adKisiti"] is False
     kalem = hz._tls()
     assert kalem["durum"] == "uyari" and "--yeni-ca" in kalem["cozum"]
+
+
+# --- G-1: CA yalniz sunucu kimligi verir -------------------------------------------
+
+def _amacli_yaprak(yt, eku_oid, san=None, kurum=None):
+    """CA anahtariyla (yerel_tls'i atlayarak) belirli amacli yaprak imzalar."""
+    import datetime as dt
+
+    from cryptography import x509
+    from cryptography.hazmat.primitives import hashes, serialization
+    from cryptography.hazmat.primitives.asymmetric import ec
+    from cryptography.x509.oid import NameOID
+
+    ca = x509.load_pem_x509_certificate(yt.CA_SERTIFIKA.read_bytes())
+    ca_anahtar = serialization.load_pem_private_key(yt.CA_ANAHTAR.read_bytes(), password=None)
+    anahtar = ec.generate_private_key(ec.SECP256R1())
+    simdi = dt.datetime.now(dt.timezone.utc)
+    b = (x509.CertificateBuilder()
+         .subject_name(x509.Name(([x509.NameAttribute(NameOID.ORGANIZATION_NAME, kurum)] if kurum else [])
+                                 + [x509.NameAttribute(NameOID.COMMON_NAME, "Ornek Yazilim A.S.")]))
+         .issuer_name(ca.subject).public_key(anahtar.public_key()).serial_number(x509.random_serial_number())
+         .not_valid_before(simdi - dt.timedelta(minutes=5)).not_valid_after(simdi + dt.timedelta(days=1))
+         .add_extension(x509.KeyUsage(True, False, False, False, False, False, False, False, False), critical=True)
+         .add_extension(x509.ExtendedKeyUsage([eku_oid]), critical=False))
+    if san:
+        b = b.add_extension(x509.SubjectAlternativeName(san), critical=False)
+    return b.sign(ca_anahtar, hashes.SHA256()).public_bytes(serialization.Encoding.PEM)
+
+
+def test_ca_yalniz_sunucu_amacli(tls_dizini):
+    from cryptography import x509
+    from cryptography.x509.oid import ExtendedKeyUsageOID
+
+    yt = tls_dizini
+    yt.ca_uret()
+    yt.sunucu_uret([], ["192.168.137.1"])
+    eku = x509.load_pem_x509_certificate(yt.CA_SERTIFIKA.read_bytes()).extensions.get_extension_for_class(
+        x509.ExtendedKeyUsage).value
+    assert list(eku) == [ExtendedKeyUsageOID.SERVER_AUTH]
+    assert yt.durum()["amacKisiti"] is True
+
+
+@pytest.mark.skipif(__import__("shutil").which("openssl") is None, reason="openssl komutu yok")
+def test_ca_kod_imzalama_ve_eposta_sertifikasi_gecmez(tls_dizini, tmp_path):
+    """G-1'in olcumu: anahtar sizsa bile bu CA ile imzalanan kod imzalama ve
+    e-posta sertifikasi OpenSSL dogrulamasindan gecmez; sunucu sertifikasi gecer."""
+    import subprocess
+
+    from cryptography import x509
+    from cryptography.x509.oid import ExtendedKeyUsageOID
+
+    yt = tls_dizini
+    yt.ca_uret()
+
+    def dogrula(pem: bytes, amac: str) -> bool:
+        yol = tmp_path / f"{amac}.crt"
+        yol.write_bytes(pem)
+        r = subprocess.run(["openssl", "verify", "-CAfile", str(yt.CA_SERTIFIKA), "-purpose", amac, str(yol)],
+                           capture_output=True, text=True)
+        return r.returncode == 0 and ": OK" in r.stdout
+
+    kod = _amacli_yaprak(yt, ExtendedKeyUsageOID.CODE_SIGNING)
+    eposta = _amacli_yaprak(yt, ExtendedKeyUsageOID.EMAIL_PROTECTION, [x509.RFC822Name("destek@banka.com.tr")])
+    # Sahip adi kurum altinda olsa bile gercek e-posta adresi gecmez.
+    eposta_kurum = _amacli_yaprak(yt, ExtendedKeyUsageOID.EMAIL_PROTECTION,
+                                  [x509.RFC822Name("destek@banka.com.tr")], kurum=yt.KURUM)
+    istemci = _amacli_yaprak(yt, ExtendedKeyUsageOID.CLIENT_AUTH, kurum=yt.KURUM)
+    sunucu = _amacli_yaprak(yt, ExtendedKeyUsageOID.SERVER_AUTH, [x509.DNSName("laptop.local")], kurum=yt.KURUM)
+    assert not dogrula(kod, "codesign")          # dizin adi kisiti
+    assert not dogrula(eposta, "smimesign")      # EKU + e-posta kisiti
+    assert not dogrula(eposta_kurum, "smimesign")
+    assert not dogrula(istemci, "sslclient")     # EKU
+    assert dogrula(sunucu, "sslserver")
+
+
+def test_amac_kisitsiz_ca_uyari_verir(tls_dizini, monkeypatch):
+    """29 Kasim - 8 Aralik arasi uretilen CA: ad kisiti var, amac kisiti yok."""
+    import internetsiz_hazirlik as hz
+
+    yt = tls_dizini
+    yt.ca_uret()
+    yt.sunucu_uret([], ["192.168.137.1"])
+    monkeypatch.setattr(yt, "amac_kisiti", lambda _ca: False)
+    assert yt.durum()["amacKisiti"] is False
+    kalem = hz._tls()
+    assert kalem["durum"] == "uyari" and "--yeni-ca" in kalem["cozum"]
+
+
+# --- S-1: butun yerel IP'ler -----------------------------------------------------
+
+def test_yerel_ag_butun_arayuzler_etkin_nokta_once(monkeypatch):
+    import yerel_ag
+
+    monkeypatch.setattr(yerel_ag, "_psutil_adresleri",
+                        lambda: ["192.168.1.5", "169.254.3.3", "192.168.137.1", "8.8.8.8", "127.0.0.1", "100.64.0.2"])
+    monkeypatch.setattr(yerel_ag, "_yedek_adresler", lambda: ["192.168.1.5", "10.42.0.1"])
+    assert yerel_ag.yerel_ipler() == ["10.42.0.1", "192.168.137.1", "192.168.1.5", "169.254.3.3"]
+
+
+def test_otomatik_sertifika_etkin_nokta_ipsini_icerir(tls_dizini, monkeypatch, capsys):
+    """S-1: laptop hem ev Wi-Fi'ina (192.168.1.5) hem etkin noktaya
+    (192.168.137.1) bagliyken ikisi de sertifikaya girer."""
+    import araclar_yerel_sertifika
+    import yerel_ag
+
+    import internetsiz_hazirlik as hz
+
+    monkeypatch.setattr(yerel_ag, "yerel_ipler", lambda: ["192.168.137.1", "192.168.1.5"])
+    monkeypatch.setattr(yerel_ag, "mdns_adi", lambda: "laptop-1.local")
+    assert araclar_yerel_sertifika.main(["--otomatik"]) == 0
+    adlar = tls_dizini.durum()["adlar"]
+    assert "192.168.137.1" in adlar and "192.168.1.5" in adlar
+    assert "laptop-1.local" in adlar  # N-5: bilgisayarin .local adi
+    assert hz._tls()["durum"] == "var"
+    # Yeni bir arayuz acilirsa hazirlik bunu soyler.
+    monkeypatch.setattr(yerel_ag, "yerel_ipler", lambda: ["192.168.137.1", "192.168.1.5", "10.42.0.1"])
+    kalem = hz._tls()
+    assert kalem["durum"] == "uyari" and "10.42.0.1" in kalem["ayrinti"] and "--otomatik" in kalem["cozum"]
+
+
+def test_mdns_adi_dns_etiketine_uyar(monkeypatch):
+    import yerel_ag
+
+    for ad, beklenen in (("LAPTOP-AB12", "laptop-ab12.local"), ("Furkan'ın PC", None), ("localhost", None),
+                         ("saha1.ev.lan", "saha1.local"), ("-kotu", None)):
+        monkeypatch.setattr(yerel_ag.socket, "gethostname", lambda ad=ad: ad)
+        assert yerel_ag.mdns_adi() == beklenen, ad
+
+
+def test_qr_adi_dort_adres_icinde_tasir(tls_dizini, monkeypatch):
+    """N-5: cok IP'li makinede de .local adi QR'den dusmez; IP'ler once gelir."""
+    import json as _json
+
+    import yerel_ag
+    from uclar import baglanti
+
+    ipler = ["192.168.137.1", "192.168.1.5", "10.0.0.7", "172.16.0.9", "192.168.56.1"]
+    monkeypatch.setattr(yerel_ag, "yerel_ipler", lambda: ipler)
+    monkeypatch.setattr(yerel_ag, "mdns_adi", lambda: "laptop-1.local")
+    tls_dizini.ca_uret()
+    tls_dizini.sunucu_uret(["laptop-1.local"], ipler)
+    monkeypatch.setenv("QUAKEMIND_TLS", "1")
+    c = _istemci(baglanti)
+    v = c.get("/api/baglanti", headers=_jeton("koord-mdns@t.local", "koordinator")).json()
+    qr = _json.loads(v["qr"])["adresler"]
+    assert qr == ["https://192.168.137.1:8443/", "https://192.168.1.5:8443/", "https://10.0.0.7:8443/",
+                  "https://laptop-1.local:8443/"]
+    assert any(a["kaynak"].startswith("bilgisayar adı") and a["sertifikadaVar"] for a in v["adresler"])
 
 
 def test_baglanti_bilgisi(tls_dizini, monkeypatch):
@@ -662,3 +874,64 @@ def test_il_paketi():
 
     assert c.get("/api/il-paketi/atlantis", headers=j).status_code == 404
     assert c.get("/api/il-paketi/hatay").status_code == 401
+
+    # S-14: surum ETag'dir; degismeyen paket yeniden inmez. uretildi kaynak verinin tarihidir.
+    y = c.get("/api/il-paketi/hatay", headers=j)
+    assert y.headers["etag"] == f'"{p["surum"]}"'
+    y304 = c.get("/api/il-paketi/hatay", headers={**j, "If-None-Match": y.headers["etag"]})
+    assert y304.status_code == 304 and y304.content == b""
+    assert c.get("/api/il-paketi/hatay", headers={**j, "If-None-Match": '"eski"'}).status_code == 200
+    assert p["uretildi"] == il_paketi._kaynak_zamani() < time.time() * 1000
+    # Hizmet, en yakin toplanma alaninin iline atanir: komsu ilin hastanesi girmez.
+    agac, kodlar_dizisi = il_paketi._il_agaci()
+    import numpy as np
+
+    for h in p["hizmetler"]:
+        _, i = agac.query([h["lon"] * np.cos(np.radians(h["lat"])), h["lat"]])
+        assert kodlar_dizisi[i] == "hatay"
+
+
+def test_sos_tekrar_anahtarlari_budanir():
+    """S-11: 30 gunden eski tekrar anahtari silinir, yenisi kalir."""
+    from depo import aktif_depo
+
+    d = aktif_depo()
+    with d._yazma():
+        d._baglanti.execute("INSERT INTO sos_istemci_anahtarlari VALUES ('k1','eski-anahtar-1','o','s1',?)",
+                            (time.time() - 40 * 86400,))
+        d._baglanti.execute("INSERT INTO sos_istemci_anahtarlari VALUES ('k1','yeni-anahtar-1','o','s2',?)",
+                            (time.time(),))
+        d._baglanti.commit()
+    assert d.sos_istemci_anahtarlarini_buda() >= 1
+    assert d.sos_istemci_anahtari("k1", "eski-anahtar-1") is None
+    assert d.sos_istemci_anahtari("k1", "yeni-anahtar-1") is not None
+
+
+def test_saat_geri_kaymissa_hazirlik_eksik_der(monkeypatch):
+    """O-5: laptop saati en yeni kayittan gerideyse 'eksik'."""
+    import internetsiz_hazirlik as ih
+    from depo import aktif_depo
+
+    d = aktif_depo()
+    d.sos_ekle(lon=36.16, lat=36.2, oncelik="orta")
+    assert ih._saat()["durum"] == "var"
+    gercek = time.time
+    monkeypatch.setattr(ih.time, "time", lambda: gercek() - 3600)
+    k = ih._saat()
+    assert k["durum"] == "eksik" and "geride" in k["ayrinti"]
+
+
+def test_hazirlik_hesaplari_sayar(monkeypatch):
+    """S-13: koordinasyon hesabi yoksa eksik, saha yoksa uyari."""
+    import internetsiz_hazirlik as ih
+    from depo import aktif_depo
+
+    d = aktif_depo()
+    monkeypatch.setattr(d, "etkin_rol_sayilari", lambda: {"afetzede": 3})
+    assert ih._hesaplar()["durum"] == "eksik"
+    monkeypatch.setattr(d, "etkin_rol_sayilari", lambda: {"koordinator": 1})
+    assert ih._hesaplar()["durum"] == "uyari"
+    monkeypatch.setattr(d, "etkin_rol_sayilari", lambda: {"yonetici": 1, "saha": 2})
+    assert ih._hesaplar()["durum"] == "var"
+    monkeypatch.undo()
+    assert set(d.etkin_rol_sayilari()) <= {"afetzede", "saha", "koordinator", "yonetici"}

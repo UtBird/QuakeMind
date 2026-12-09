@@ -22,15 +22,15 @@ dizine bir satır ekleyin. Hiçbir madde silinmez; kimlikler değişmez.
 
 `AÇIK` · `DEVAM EDİYOR` · `KAPALI` · `KARAR BEKLİYOR` (kullanıcı kararı gerekiyor)
 
-## Özet (güncellendi 28 Kasım 2026)
+## Özet (güncellendi 9 Aralık 2026)
 
-198 maddenin **112'si kapandı** ve `EKSIKLER_ARSIV.md`'ye taşındı (dizini bu dosyanın sonunda).
-Burada kalan **86 madde** şöyle dağılıyor:
+199 maddenin **112'si kapandı** ve `EKSIKLER_ARSIV.md`'ye taşındı (dizini bu dosyanın sonunda).
+Burada kalan **87 madde** şöyle dağılıyor:
 
 | Neye ait | Madde | Ne zaman |
 |---|---|---|
 | Ürün — teslimden önce bakılmalı | 4 | Bu hafta (aşağıdaki liste) |
-| Ürün — iyileştirme | 13 | Teslimden sonra olabilir |
+| Ürün — iyileştirme | 14 | Teslimden sonra olabilir |
 | Makale ve model sonuçları | 63 | Makale aşamasında (`MAKALE_DUZELTME_LISTESI.md` ile birlikte) |
 | Kapsam dışı (C grubu ve J-198) | 6 | Makalede "yapılmadı" diye yazılır |
 
@@ -2065,6 +2065,8 @@ Temel ölçüm de yeniden koşuldu (`benchmark/reports/sqlite_yuk_2026-11-13_son
 - İhbar fotoğrafları gönderilmiyor (bilerek); merkezin fotoğrafa ihtiyacı olursa ayrı, sınırlı bir yol gerekir.
 - İki gerçek sunucu arasında uçtan uca deneme yapılmadı (bkz. J-194).
 
+**9 Aralık 2026 (`internetsiz-tamamlama` dalı) `[K]`:** merkez ve düğüm için konsol bölümü (**Telefon bağlantısı › Merkez eşitlemesi**: bekleyen, reddedilen, düğüm başına gelenler, sahadan gelen SOS listesi); aynı **P2P** zarfı iki sahadan gelirse merkezde `p2p_mid` ile bağlanıyor ve işaretleniyor. Merkezin reddettiği kayıt artık kaybolmuyor (reddedildi + neden, yeniden gönderme ucu); internetteki merkez için HTTPS zorunlu; prova kayıtları `QUAKEMIND_ESITLEME_ESKI_KAYITLAR=gonderme` ile gitmiyor. Kalan: P2P dışı aynı olayın birleştirilmesi, sahadan kapanma geri bildirimi, fotoğraf, iki gerçek sunucuyla deneme. Ayrıntı `INTERNETSIZ_VE_P2P_EKSIKLER.md` §1.1.
+
 ---
 
 ## J-196 🟠 Android uygulaması sahadaki yerel sunucuyu bulamıyor: adres derleme anında sabit
@@ -2096,6 +2098,17 @@ Temel ölçüm de yeniden koşuldu (`benchmark/reports/sqlite_yuk_2026-11-13_son
 **Durum:** AÇIK (donanım bekliyor) · **Bulundu:** OPTIMIZASYON madde 34–36, 38–39 · **İlgili:** J-193
 
 Pi elde yok. Bekleyenler: Pi'de model süreleri ve bellek (34, 35), SD kart yazma yükü (36), hotspot/erişim noktası ve tarayıcı için yakalayıcı sayfa (38), BLE ağı (39, kodda karşılığı yok). Bilinen bir sayı: x86 dizüstünde internetsiz kipteki arka uç 2,6 GB (J-193); 4 GB'lık Pi için metin işçisi ve ana sürecin torch yükü ayrıca küçültülmeli.
+
+## J-199 🟠 P2P (telefondan telefona): sunucu tarafı yapıldı, telefon tarafı yok
+**Durum:** AÇIK (Android) · **Bulundu:** 8 Aralık 2026 (UtBird'ün `feat/internetsiz-birlesik` incelemesi) · **Kimde:** Deha (Android) · **İlgili:** J-193, J-196, J-198 (madde 39), OPTIMIZASYON madde 39
+
+Başvuruda söz verilen P2P (telefon menzil dışındayken SOS'un başka telefonlar üzerinden laptopa ulaşması) J-198'e, "Pi'ye bağlı işler" altına konmuştu; P2P Pi gerektirmez.
+
+**Yapılan (9 Aralık 2026, `internetsiz-tamamlama` dalı) `[K]`:** `uclar/p2p.py` (`/api/p2p/aktar`, `/cihaz`, `/anahtarlar`, `/duyurular`, `/duyuru`, `/olcum`), `p2p_zarf.py` (imza P-256 ECDSA, ECIES şifreleme), `p2p_anahtar.py` + `araclar_p2p_anahtar.py`, `depo/p2p_tablolari.py`; aracılar arası tekilleştirme, kayıtsız cihaz için ayrı sahip, atlama/gecikme kaydı, aracı başına hız sınırı, konsol bildiriminin imzalı duyuruya dönüşmesi, konsolda P2P satırı. Sözleşme ve test vektörü: `mobile/docs/P2P_SOZLESMESI.md`, `backend/tests/veri/p2p_vektor.json`. Benzetim aracı `araclar_p2p_simulasyon.py`. Ölçüm `[Ö]`: aktarım isteği (≤50 zarf) p50 30–47 ms; benzetimde 545 kopya 50 kayda indi (teslim oranı benzetim varsayımıdır, saha ölçümü değil).
+
+**Kalan:** Android tarafı (taşıma BLE/Wi-Fi Direct, sakla-ilet kuyruğu, anahtar, şifreleme, izinler, pil; `INTERNETSIZ_VE_P2P_EKSIKLER.md` §4.2), gerçek telefonlarla menzil ve teslim ölçümü (N-8). Makalede ölçülene kadar `[T]`/`[K]`.
+
+---
 
 # KAPANAN MADDELER DİZİNİ
 

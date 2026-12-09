@@ -104,29 +104,28 @@ if [ "$INTERNETSIZ" = "1" ]; then
   fi
   BACKEND_PORT="${QUAKEMIND_PORT:-8443}"
   SEMA="https"
-  # Sertifika yoksa ya da laptopun bugunku IP'si sertifikada yoksa sunucu
-  # sertifikasi yeniden uretilir. CA korunur: telefonlar QR'i yeniden okutmaz.
-  CD_IP="$(get_lan_ip)"
-  # Yerel CA yalniz ozel IP'lere sertifika imzalar (yerel_tls.py, ad kisiti).
-  if [ -n "$CD_IP" ] && ! "$PYTHON_BIN" -c "import sys, yerel_tls; sys.exit(0 if yerel_tls.yerel_ip_mi('$CD_IP') else 1)" 2>/dev/null; then
-    echo "UYARI: Bulunan IP ($CD_IP) ozel ag adresi degil; sertifikaya eklenmedi."
-    echo "       Erisim noktasini acip yeniden baslatin ya da: python araclar_yerel_sertifika.py --ip <erisim noktasi IP>"
-    CD_IP=""
+  # Sertifika yoksa, CA eski surumse ya da bu makinenin yerel IP'lerinden biri
+  # sertifikada yoksa sunucu sertifikasi yeniden uretilir (S-1: bütün
+  # arayuzler sayilir, etkin nokta dahil; yerel_ag.py). CA korunur: telefonlar
+  # QR'i yeniden okutmaz.
+  CD_IPLER="$("$PYTHON_BIN" yerel_ag.py 2>/dev/null | tr '\n' ' ')"
+  if [ -z "${CD_IPLER// /}" ]; then
+    echo "UYARI: Yerel ag adresi bulunamadi. Erisim noktasini acip yeniden baslatin."
   fi
   if ! "$PYTHON_BIN" -c "
-import sys, yerel_tls
+import sys, yerel_ag, yerel_tls
 d = yerel_tls.durum()
-sys.exit(0 if d['hazir'] and ('$CD_IP' == '' or '$CD_IP' in d['adlar']) else 1)
+gerekli = yerel_ag.yerel_ipler() + [a for a in [yerel_ag.mdns_adi()] if a]
+sys.exit(0 if d['hazir'] and all(x in d['adlar'] for x in gerekli) else 1)
 " 2>/dev/null; then
-    echo "==> Yerel HTTPS sertifikasi uretiliyor (IP: ${CD_IP:-yok})..."
-    "$PYTHON_BIN" araclar_yerel_sertifika.py ${CD_IP:+--ip "$CD_IP"}
+    echo "==> Yerel HTTPS sertifikasi uretiliyor (IP'ler: ${CD_IPLER:-yok})..."
+    "$PYTHON_BIN" araclar_yerel_sertifika.py --otomatik
   fi
   echo "==> Internetsiz calisma hazirlik denetimi:"
   QUAKEMIND_INTERNETSIZ=1 "$PYTHON_BIN" araclar_internetsiz_hazirla.py || \
     echo "    (Eksik kalemler internetsiz calismaz; ayrinti yukarida.)"
   export QUAKEMIND_INTERNETSIZ=1 QUAKEMIND_TLS=1 QUAKEMIND_KONSOL=1 QUAKEMIND_CEREZ_GUVENLI=1
   export QUAKEMIND_PORT="$BACKEND_PORT"
-  if [ -n "$CD_IP" ]; then export QUAKEMIND_YEREL_ADRES="https://$CD_IP:$BACKEND_PORT"; fi
 fi
 QUAKEMIND_HOST="$BACKEND_HOST" "$PYTHON_BIN" fastapi_app.py > "$LOG_DIR/backend.log" 2>&1 &
 BACKEND_PID=$!
@@ -170,7 +169,8 @@ if [ "$INTERNETSIZ" = "1" ]; then
     echo "   Uydu analizi iscisi kapali (bellek); tatbikat icin QUAKEMIND_UYDU_ISCISI=1 verin."
   fi
   echo "   Telefonlar: erisim noktasina baglanin, konsolda Profil > Telefon baglantisi"
-  echo "   ekranindaki QR'i okutun${LAN_IP:+ (adres: https://$LAN_IP:$BACKEND_PORT)}."
+  ILK_IP="${CD_IPLER%% *}"
+  echo "   ekranindaki QR'i okutun${ILK_IP:+ (adres: https://$ILK_IP:$BACKEND_PORT)}."
 elif [ "$BACKEND_HOST" != "0.0.0.0" ]; then
   echo " Fiziksel telefon icin: ./start.sh --telefon"
 elif [ -n "$LAN_IP" ]; then

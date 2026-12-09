@@ -23,8 +23,13 @@ export type InternetsizHazirlik = {
   kip: boolean
   kalemler: HazirlikKalemi[]
   ozet: Record<HazirlikDurumu, number>
-  /** API sürecinde engellenen dış adresler ve kaç kez denendiği. */
+  /** Engellenen dış adresler ve kaç kez denendiği: API ve işçi süreçleri toplamı (S-4). */
   engellenenDisIstek: Record<string, number>
+  engellenenSurecler?: Array<{ surec: string; pid: number; engellenen: Record<string, number> }>
+  /** Sunucunun saati (ms), yanıt üretildiği an (O-5). */
+  sunucuSaati?: number
+  /** İstemcide eklenir: yanıt geldiği an tarayıcının saati eksi sunucu saati (ms). */
+  saatFarkiMs?: number
 }
 
 export type BaglantiAdresi = {
@@ -48,7 +53,13 @@ export type BaglantiBilgisi = {
 export function useInternetsizHazirlik() {
   return useQuery({
     queryKey: ['internetsiz', 'hazirlik'],
-    queryFn: () => apiGet<InternetsizHazirlik>('/api/internetsiz/hazirlik'),
+    queryFn: async () => {
+      const gitti = Date.now()
+      const d = await apiGet<InternetsizHazirlik>('/api/internetsiz/hazirlik')
+      const geldi = Date.now()
+      // Yolculuk süresinin yarısı düşülür; fark dakikalar düzeyinde aranır.
+      return d.sunucuSaati != null ? { ...d, saatFarkiMs: (gitti + geldi) / 2 - d.sunucuSaati } : d
+    },
   })
 }
 

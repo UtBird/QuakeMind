@@ -748,6 +748,12 @@ async def lifespan(app: FastAPI):
     import esitleme
 
     esitleme.baslat(depo)
+    try:
+        budanan = depo.sos_istemci_anahtarlarini_buda()
+        if budanan:
+            print(f"SOS tekrar anahtarlari: {budanan} eski anahtar silindi", flush=True)
+    except Exception as e:  # noqa: BLE001
+        print(f"SOS tekrar anahtarlari budanamadi: {e}", flush=True)
 
     # PostGIS yoklamasi 2 sn zaman asimina dusebiliyor; ilk kullanici bunu
     # beklemesin diye acilista ayri bir is parcaciginda yapilir ve sonuc

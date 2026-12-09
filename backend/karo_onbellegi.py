@@ -33,6 +33,7 @@ _UZANTI = {"image/png": "png", "image/jpeg": "jpg", "image/webp": "webp"}
 _TUR = {v: k for k, v in _UZANTI.items()}
 
 _kilit = threading.Lock()
+_budama_kilidi = threading.Lock()
 _yazma_sayaci = [0]
 
 
@@ -92,8 +93,17 @@ def yaz(kaynak: str, adres: str, veri: bytes, tur: str) -> bool:
     with _kilit:
         _yazma_sayaci[0] += 1
         budanacak = _yazma_sayaci[0] % BUDAMA_ARALIGI == 0
-    if budanacak:
-        buda()
+    if budanacak and _budama_kilidi.acquire(blocking=False):
+        # Budama butun klasoru tarar; onbellek buyudukce suresi uzar. Istegi
+        # bekletmesin diye arka planda, ayni anda tek budama (karo isteği
+        # yaniti hemen doner).
+        def _arka_planda():
+            try:
+                buda()
+            finally:
+                _budama_kilidi.release()
+
+        threading.Thread(target=_arka_planda, name="karo-budama", daemon=True).start()
     return True
 
 

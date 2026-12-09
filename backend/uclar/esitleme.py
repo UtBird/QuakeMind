@@ -6,6 +6,7 @@ Merkezde (dugum anahtariyla, kullanici jetonu degil):
 Kullaniciya (koordinator, yonetici):
   GET  /api/esitleme/durum  bu sunucunun rolu ve esitleme durumu
   POST /api/esitleme/simdi  dugumde beklemeyi kesip hemen dener
+  POST /api/esitleme/reddedilenleri-yeniden-dene  merkezin reddettiklerini yeniden siraya koyar
   GET  /api/esitleme/gelen  merkezde dugumlerden gelen ham kayitlar
 """
 from __future__ import annotations
@@ -57,7 +58,9 @@ def durum(_kul: dict = Depends(kimlik.rol_gerektir(*_KOORDINASYON))):
         return esitleme.esitleyici().durum()
     if rol == "merkez":
         return {"rol": "merkez", "dugumler": sorted(set(esitleme.dugumler().values())),
-                "gelen": aktif_depo().gelen_ozeti()}
+                "gelen": aktif_depo().gelen_ozeti(),
+                # Ayni telefon zarfi iki sahadan geldiyse (S-9): tek olay, iki kayit.
+                "p2pKopya": aktif_depo().gelen_p2p_kopya_sayisi()}
     return {"rol": rol, "not": "Eşitleme kapalı: QUAKEMIND_MERKEZ_URL ya da QUAKEMIND_ESITLEME_DUGUMLERI verilmemiş."}
 
 
@@ -68,6 +71,16 @@ def simdi(_kul: dict = Depends(kimlik.rol_gerektir(*_KOORDINASYON))):
         raise HTTPException(status_code=409, detail="Bu sunucu merkeze bağlı bir düğüm değil.")
     e.simdi()
     return {"tamam": True}
+
+
+@yonlendirici.post("/reddedilenleri-yeniden-dene")
+def reddedilenleri_yeniden_dene(_kul: dict = Depends(kimlik.rol_gerektir(*_KOORDINASYON))):
+    """Merkezin reddettigi kayitlari yeniden gonderilecek duruma getirir (S-2):
+    merkezdeki sorun giderildikten sonra kullanilir."""
+    e = esitleme.esitleyici()
+    if e is None:
+        raise HTTPException(status_code=409, detail="Bu sunucu merkeze bağlı bir düğüm değil.")
+    return {"geriAlinan": e.reddedilenleri_yeniden_dene()}
 
 
 @yonlendirici.get("/gelen")

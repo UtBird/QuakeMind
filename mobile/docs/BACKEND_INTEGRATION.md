@@ -107,7 +107,10 @@ yanıtındaki `qr` alanıdır:
 ```
 
 - `tur` başka bir değerse ya da `s` bilinmiyorsa QR reddedilir.
-- `adresler`: sırayla denenir; ilk yanıt veren (`GET /api/hazir`) seçilir.
+- `adresler`: sırayla denenir; ilk yanıt veren (`GET /api/hazir`) seçilir. En çok 4 adres;
+  önce IP'ler (erişim noktası ilk), sonda laptopun kendi `.local` adı (ör.
+  `https://laptop-1.local:8443/`, 9 Aralık). Ad, router kullanılıp IP değişirse işe yarar;
+  Android'in `.local` çözüp çözmediği denenmedi, çözemezse bu adres atlanır.
 - `ca`: yerel CA sertifikasının SHA-256 parmak izi (DER, büyük harf onaltılık, `:` ayrımlı).
   Uygulama **yalnız bu adresler için** zinciri bu CA'ya karşı doğrular: sunucunun gönderdiği
   zincirin son sertifikası (CA) parmak iziyle eşleşmeli, sunucu sertifikası o CA'nın imzasını
@@ -161,7 +164,10 @@ toplanma alanlarını ve yakın hizmetleri gösterir.
 | `GET /api/il-paketi/{kod}` | `il, kod, surum, kutu, toplanma[], hizmetler[], hizmetKapsami, kaynaklar, uyari` |
 
 - Kimlikler `/api/yakin-yerler` ile aynı (`afad-<sıra>`, OSM kimliği).
-- `surum` içeriğin özetidir; elindeki sürüm aynıysa telefon yeniden indirmez.
+- `surum` içeriğin özetidir; elindeki sürüm aynıysa telefon yeniden indirmez. Yanıtta
+  `ETag: "<surum>"` var; telefon `If-None-Match: "<surum>"` gönderirse ve paket değişmediyse
+  **304** (gövdesiz) döner (9 Aralık).
+- `uretildi`: kaynak verinin (AFAD listesi, hizmet dosyası) tarihi, ms.
 - Hizmet noktaları yalnız harita altlığı üretilmiş bölgelerde var. `hizmetKapsami.bolgeler`
   boşsa ekran "bu ilde hizmet verisi yok" değil "bilinmiyor" der.
 - Toplanma alanı bir kayıttır; açık ya da güvenli olduğunu söylemez (`uyari`).

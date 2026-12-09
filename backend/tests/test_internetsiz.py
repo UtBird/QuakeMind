@@ -177,6 +177,33 @@ def test_onbellek_siniri_en_eskiyi_siler(monkeypatch, tmp_path):
     assert karo_onbellegi.yaz("oam", "https://a/3", iri, "image/png") is False
 
 
+def test_budama_istegi_bekletmez(monkeypatch, tmp_path):
+    """Budama butun klasoru tarar; karo isteginin icinde degil arka planda kosar."""
+    import threading
+
+    import karo_onbellegi
+
+    monkeypatch.setenv("QUAKEMIND_KARO_ONBELLEK", str(tmp_path))
+    monkeypatch.setattr(karo_onbellegi, "BUDAMA_ARALIGI", 1)
+    bitti = threading.Event()
+    kosan = []
+
+    def yavas_buda():
+        kosan.append(threading.current_thread().name)
+        bitti.wait(5)
+        return {}
+
+    monkeypatch.setattr(karo_onbellegi, "buda", yavas_buda)
+    assert karo_onbellegi.yaz("oam", "https://a/9", b"x", "image/png")  # budama bitmeden doner
+    assert karo_onbellegi.yaz("oam", "https://a/10", b"x", "image/png")  # ikinci budama baslamaz
+    bitti.set()
+    for _ in range(50):
+        if not karo_onbellegi._budama_kilidi.locked():
+            break
+        threading.Event().wait(0.05)
+    assert kosan == ["karo-budama"]
+
+
 def test_uydu_iscisi_internetsiz_kipte_acilmaz(monkeypatch):
     import internetsiz
 

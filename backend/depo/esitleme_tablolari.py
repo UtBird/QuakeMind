@@ -64,6 +64,22 @@ CREATE INDEX IF NOT EXISTS ix_gelen_alindi ON gelen_kayitlar(alindi);
 """
 
 YUKARI = ("hasar_noktalari", "yol_kapanmalari", "sos_cagrilari", "ihbarlar")
+
+
+def _p2p_mid(veri) -> Optional[str]:
+    """SOS/ihbar satirinin `ek.p2p.mid`'i (telefondan telefona geldiyse)."""
+    import json
+
+    try:
+        if isinstance(veri, str):
+            veri = json.loads(veri)
+        ek = veri.get("ek")
+        if isinstance(ek, str):
+            ek = json.loads(ek)
+        mid = (ek or {}).get("p2p", {}).get("mid")
+        return str(mid)[:80] if mid else None
+    except (ValueError, TypeError, AttributeError):
+        return None
 ASAGI = ("hasar_noktalari", "yol_kapanmalari")
 GONDERILMEYEN = {"ihbarlar": ("istemci_anahtari", "istek_ozeti")}
 _TATBIKAT_DEGIL = {
@@ -88,19 +104,42 @@ class EsitlemeKarisimi:
     def _esitleme_semasi(self) -> None:
         """Acilista, yazma kilidi icinde cagrilir."""
         self._baglanti.executescript(ESITLEME_SEMASI)
+        # S-2: merkezin reddettigi giris "gonderildi" sayilip sessizce
+        # kayboluyordu. Reddedilen ayri isaretlenir, nedeni saklanir, yeniden
+        # denenebilir. Eski veritabanina sutunlar eklenir.
+        var = {r[1] for r in self._baglanti.execute("PRAGMA table_info(degisim_gunlugu)").fetchall()}
+        for sutun, tur in (("reddedildi", "REAL"), ("red_nedeni", "TEXT")):
+            if sutun not in var:
+                self._baglanti.execute(f"ALTER TABLE degisim_gunlugu ADD COLUMN {sutun} {tur}")
+        # S-9: ayni P2P zarfi iki ayri sahadan gelirse merkezde iki kayit olur.
+        # Zarf kimligi (mid) ayri sutunda tutulur; eslestirme indeksle.
+        gelen = {r[1] for r in self._baglanti.execute("PRAGMA table_info(gelen_kayitlar)").fetchall()}
+        if "p2p_mid" not in gelen:
+            self._baglanti.execute("ALTER TABLE gelen_kayitlar ADD COLUMN p2p_mid TEXT")
+            for satir in self._baglanti.execute(
+                "SELECT rowid, veri FROM gelen_kayitlar WHERE tablo IN ('sos_cagrilari', 'ihbarlar') "
+                "AND veri LIKE '%p2p%'"
+            ).fetchall():
+                mid = _p2p_mid(satir[1])
+                if mid:
+                    self._baglanti.execute("UPDATE gelen_kayitlar SET p2p_mid = ? WHERE rowid = ?", (mid, satir[0]))
+        self._baglanti.execute(
+            "CREATE INDEX IF NOT EXISTS ix_gelen_p2p ON gelen_kayitlar(tablo, p2p_mid) WHERE p2p_mid IS NOT NULL"
+        )
 
     # ---- rol ve tetikleyiciler ---------------------------------------------
 
-    def esitleme_kur(self, rol: Optional[str]) -> dict:
+    def esitleme_kur(self, rol: Optional[str], eski_kayitlar: bool = True) -> dict:
         """Role gore tetikleyicileri kurar (yoksa hepsini kaldirir).
 
         Rol ilk kez acildiginda (ya da degistiginde) var olan satirlar gunluge
         bir kez doldurulur: esitleme sonradan acilan sunucunun eski kayitlari
-        da gider. Donus: {"rol", "doldurulan"}."""
+        da gider. `eski_kayitlar=False` (S-7): doldurulmaz, yalniz bundan
+        sonraki degisiklikler gider. Donus: {"rol", "doldurulan", "atlanan"}."""
         if rol not in (None, "dugum", "merkez"):
             raise ValueError(rol)
         tablolar = YUKARI if rol == "dugum" else ASAGI if rol == "merkez" else ()
-        doldurulan = 0
+        doldurulan = atlanan = 0
         with self._yazma():
             b = self._baglanti
             for (ad,) in b.execute(
@@ -120,7 +159,10 @@ class EsitlemeKarisimi:
                     )
             onceki = b.execute("SELECT deger FROM esitleme_durumu WHERE anahtar = 'rol'").fetchone()
             onceki = onceki[0] if onceki else None
-            if rol and onceki != rol:
+            if rol and onceki != rol and not eski_kayitlar:
+                for t in tablolar:
+                    atlanan += b.execute(f"SELECT COUNT(*) FROM {t} AS s WHERE {_kosul(t, rol, 's')}").fetchone()[0]
+            elif rol and onceki != rol:
                 for t in tablolar:
                     imlec = b.execute(
                         f"""INSERT OR IGNORE INTO degisim_gunlugu (tablo, satir_id, zaman)
@@ -134,7 +176,7 @@ class EsitlemeKarisimi:
                 (rol,),
             )
             b.commit()
-        return {"rol": rol, "doldurulan": doldurulan}
+        return {"rol": rol, "doldurulan": doldurulan, "atlanan": atlanan}
 
     def esitleme_deger(self, anahtar: str) -> Optional[str]:
         s = self._tek("SELECT deger FROM esitleme_durumu WHERE anahtar = ?", (anahtar,))
@@ -207,6 +249,39 @@ class EsitlemeKarisimi:
             self._baglanti.commit()
         return n
 
+    def degisim_reddedildi(self, redler: Iterable[tuple[int, str]]) -> int:
+        """Merkezin reddettigi girisler: gonderildi sayilir (tekrar tekrar
+        gonderilmez) ama `reddedildi` ve nedeni yazilir; durum ekraninda gorunur."""
+        redler = [(int(s), str(n)[:200]) for s, n in redler]
+        simdi = time.time()
+        with self._yazma():
+            for sira, neden in redler:
+                self._baglanti.execute(
+                    "UPDATE degisim_gunlugu SET gonderildi = ?, reddedildi = ?, red_nedeni = ? WHERE sira = ?",
+                    (simdi, simdi, neden, sira),
+                )
+            self._baglanti.commit()
+        return len(redler)
+
+    def degisim_red_ozeti(self, son: int = 5) -> dict:
+        n = int(self._tek("SELECT COUNT(*) AS n FROM degisim_gunlugu WHERE reddedildi IS NOT NULL")["n"])
+        satirlar = self._oku(
+            "SELECT tablo, satir_id, red_nedeni AS neden, reddedildi FROM degisim_gunlugu "
+            "WHERE reddedildi IS NOT NULL ORDER BY reddedildi DESC LIMIT ?",
+            (int(son),),
+        )
+        return {"sayi": n, "son": satirlar}
+
+    def degisim_reddedilenleri_geri_al(self) -> int:
+        """Reddedilenleri yeniden gonderilecek duruma getirir (merkez duzeldikten sonra)."""
+        with self._yazma():
+            n = self._baglanti.execute(
+                "UPDATE degisim_gunlugu SET gonderildi = NULL, reddedildi = NULL, red_nedeni = NULL "
+                "WHERE reddedildi IS NOT NULL"
+            ).rowcount
+            self._baglanti.commit()
+        return n
+
     def degisim_bekleyen_sayisi(self) -> int:
         return int(self._tek("SELECT COUNT(*) AS n FROM degisim_gunlugu WHERE gonderildi IS NULL")["n"])
 
@@ -227,32 +302,44 @@ class EsitlemeKarisimi:
         """Dugumun gonderdigi kayitlar. Ayni satirin eski surumu yenisini ezmez
         (sira kucukse atlanir). Hasar ve kapanma merkezin kendi tablosuna da
         `<dugum>~<kimlik>` ile yazilir: merkez haritasi ve oteki dugumler gorsun.
-        Donus: {"alinan": [sira...], "reddedilen": n}."""
+        Donus: {"alinan": [sira...], "reddedilen": n, "reddedilenler": [{sira, neden}]}."""
         import json
 
         alinan, reddedilen = [], 0
+        reddedilenler: list[dict] = []
         simdi = time.time()
         with self._yazma():
             b = self._baglanti
             for k in kayitlar:
                 tablo, veri, sira = k.get("tablo"), k.get("veri"), k.get("sira")
                 sid = str((veri or {}).get("id", ""))
-                if tablo not in YUKARI or not isinstance(veri, dict) or not sid or "~" in sid or not isinstance(sira, int):
+                neden = (
+                    "bilinmeyen tablo" if tablo not in YUKARI else
+                    "veri nesne degil" if not isinstance(veri, dict) else
+                    "kimlik yok" if not sid else
+                    "kimlik baska sunucudan (~)" if "~" in sid else
+                    "sira tamsayi degil" if not isinstance(sira, int) else None
+                )
+                if neden:
                     reddedilen += 1
+                    if isinstance(sira, int):
+                        reddedilenler.append({"sira": sira, "neden": neden})
                     continue
                 degisti = b.execute(
-                    """INSERT INTO gelen_kayitlar (dugum, tablo, satir_id, sira, veri, alindi)
-                       VALUES (?,?,?,?,?,?)
+                    """INSERT INTO gelen_kayitlar (dugum, tablo, satir_id, sira, veri, alindi, p2p_mid)
+                       VALUES (?,?,?,?,?,?,?)
                        ON CONFLICT(dugum, tablo, satir_id) DO UPDATE SET
-                         sira = excluded.sira, veri = excluded.veri, alindi = excluded.alindi
+                         sira = excluded.sira, veri = excluded.veri, alindi = excluded.alindi,
+                         p2p_mid = excluded.p2p_mid
                        WHERE excluded.sira > gelen_kayitlar.sira""",
-                    (dugum, tablo, sid, sira, json.dumps(veri, ensure_ascii=False), simdi),
+                    (dugum, tablo, sid, sira, json.dumps(veri, ensure_ascii=False), simdi,
+                     _p2p_mid(veri) if tablo in ("sos_cagrilari", "ihbarlar") else None),
                 ).rowcount
                 if degisti and tablo in ASAGI:
                     self._upsert(tablo, {**veri, "id": f"{dugum}~{sid}"})
                 alinan.append(sira)
             b.commit()
-        return {"alinan": alinan, "reddedilen": reddedilen}
+        return {"alinan": alinan, "reddedilen": reddedilen, "reddedilenler": reddedilenler}
 
     def degisimler_sonra(self, sonra: int, sinir: int, haric_dugum: str, merkez_adi: str) -> dict:
         """Dugume gidecek hasar/kapanma degisiklikleri. Dugumun kendi gonderdigi
@@ -289,12 +376,27 @@ class EsitlemeKarisimi:
             p.append(tablo)
         nerede = f"WHERE {' AND '.join(kosul)}" if kosul else ""
         satirlar = self._oku(
-            f"SELECT dugum, tablo, satir_id, sira, veri, alindi FROM gelen_kayitlar {nerede} "
+            f"SELECT dugum, tablo, satir_id, sira, veri, alindi, p2p_mid FROM gelen_kayitlar {nerede} "
             "ORDER BY alindi DESC LIMIT ?",
             (*p, int(sinir)),
         )
+        # S-9: ayni P2P zarfinin baska dugumlerden gelen kopyalari (tek sorgu, indeksli).
+        midler = sorted({s["p2p_mid"] for s in satirlar if s["p2p_mid"]})
+        kopyalar: dict[tuple, list] = {}
+        for i in range(0, len(midler), 500):
+            parca = midler[i:i + 500]
+            for k in self._oku(
+                f"SELECT tablo, p2p_mid, dugum, satir_id FROM gelen_kayitlar "
+                f"WHERE p2p_mid IN ({','.join('?' * len(parca))})",
+                tuple(parca),
+            ):
+                kopyalar.setdefault((k["tablo"], k["p2p_mid"]), []).append({"dugum": k["dugum"], "satir_id": k["satir_id"]})
         for s in satirlar:
             s["veri"] = json.loads(s["veri"])
+            mid = s.pop("p2p_mid")
+            s["p2pMid"] = mid
+            s["ayniZarf"] = [k for k in kopyalar.get((s["tablo"], mid), [])
+                             if (k["dugum"], k["satir_id"]) != (s["dugum"], s["satir_id"])] if mid else []
         return satirlar
 
     def gelen_ozeti(self) -> list[dict]:
@@ -302,3 +404,10 @@ class EsitlemeKarisimi:
             "SELECT dugum, tablo, COUNT(*) AS sayi, MAX(alindi) AS sonAlinan "
             "FROM gelen_kayitlar GROUP BY dugum, tablo ORDER BY dugum, tablo"
         )
+
+    def gelen_p2p_kopya_sayisi(self) -> int:
+        """Birden cok dugumden gelen ayni P2P zarfi kac tane (S-9)."""
+        return int(self._tek(
+            "SELECT COUNT(*) AS n FROM (SELECT 1 FROM gelen_kayitlar WHERE p2p_mid IS NOT NULL "
+            "GROUP BY tablo, p2p_mid HAVING COUNT(*) > 1)"
+        )["n"])

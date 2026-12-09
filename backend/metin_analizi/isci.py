@@ -28,7 +28,7 @@ def _isci_baslat():
     # (HF_HUB_OFFLINE) ana süreçten miras kalır; ağ koruması süreç başınadır.
     import internetsiz
 
-    internetsiz.ag_korumasi_kur()
+    internetsiz.ag_korumasi_kur("metin-iscisi")
     # İşçi CPU'yu tek başına tüketmesin (J-66'daki gibi): API ve hasar işçisine yer kalsın.
     import torch
 

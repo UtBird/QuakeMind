@@ -33,3 +33,4 @@ matplotlib
 pytest
 httpx
 cryptography
+psutil

@@ -143,7 +143,7 @@ def _init_worker(kunye: dict, progress_queue=None) -> None:
     # Internetsiz kipte bu surec de disari cikmaz; kip kapaliysa bir sey yapmaz.
     import internetsiz
 
-    internetsiz.ag_korumasi_kur()
+    internetsiz.ag_korumasi_kur("uydu-iscisi")
     _is_parcacigi_sinirla()
     if kunye is None:
         raise RuntimeError("Uydu modeli kunyesi yok (modeller/uydu/, QM_UYDU_MODELI).")

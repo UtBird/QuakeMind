@@ -4,6 +4,7 @@ import { useOturum } from './oturum'
 import { varsayilanYol } from './roller'
 import { Marka } from '@/kabuk/Marka'
 import { QrKod } from '@/kabuk/QrKod'
+import { EsitlemeBolumu } from './EsitlemeBolumu'
 import { sn } from '@/lib/sinif'
 import { useBaglantiBilgisi, useInternetsizHazirlik, type HazirlikDurumu } from '@/veri/baglanti'
 
@@ -20,6 +21,9 @@ const DURUM: Record<HazirlikDurumu, { ad: string; simge: typeof CheckCircle; ren
   uyari: { ad: 'Sınırlı', simge: MinusCircle, renk: 'text-ink-2' },
   eksik: { ad: 'Eksik', simge: XCircle, renk: 'text-ink' },
 }
+
+/** Sunucu ile bu tarayıcının saati arasındaki kabul edilen fark (O-5). */
+const SAAT_TOLERANS_MS = 2 * 60_000
 
 export function TelefonBaglantisi() {
   const { oturum } = useOturum()
@@ -141,6 +145,13 @@ export function TelefonBaglantisi() {
               <p className="mt-2 text-small text-ink">
                 {d.ozet.var} hazır · {d.ozet.uyari} sınırlı · {d.ozet.eksik} eksik
               </p>
+              {d.saatFarkiMs != null && Math.abs(d.saatFarkiMs) > SAAT_TOLERANS_MS && (
+                <p role="alert" className="mt-2 rounded-control border border-line-2 px-2.5 py-2 text-small text-ink">
+                  Bu bilgisayarın saati sunucudan {Math.round(Math.abs(d.saatFarkiMs) / 60_000)} dakika{' '}
+                  {d.saatFarkiMs > 0 ? 'ileride' : 'geride'}. İnternetsiz saat eşitlenmez; çağrıların sırası ve
+                  süreler yanlış görünür. Hangisi yanlışsa (telefonun saatine bakın) elle düzeltin.
+                </p>
+              )}
               <ul className="mt-2 divide-y divide-line">
                 {d.kalemler.map((k) => {
                   const g = DURUM[k.durum]
@@ -164,13 +175,15 @@ export function TelefonBaglantisi() {
               {d.kip && (
                 <p className="mt-2 border-t border-line pt-2.5 text-small text-ink-2">
                   {engellenen.length === 0
-                    ? 'Sunucu açıldığından beri dış adrese çıkma denemesi olmadı.'
+                    ? 'Sunucu açıldığından beri (API ve işçiler) dış adrese çıkma denemesi olmadı.'
                     : `Engellenen dış adresler: ${engellenen.map(([a, n]) => `${a} (${n})`).join(', ')}`}
                 </p>
               )}
             </>
           )}
         </section>
+
+        <EsitlemeBolumu />
       </main>
     </div>
   )

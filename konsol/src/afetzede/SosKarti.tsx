@@ -11,6 +11,8 @@ import { useDuduk } from './duduk'
 import type { EtkinKonum, GpsDurumu } from './konum'
 import { KisiSayaci } from './parcalar'
 import { useCagriGonder } from './veri'
+import { bekleyeniSil, useBekleyenSoslar } from './sosKuyrugu'
+import { useOturum } from '@/kimlik/oturum'
 import { acikGorev } from '@/veri/gorev'
 import { AfetzedeAdimlari, GelenEkipKarti, afetzedeDurumu } from './GelenEkip'
 
@@ -121,6 +123,10 @@ function SosFormu({
   const [kisi, setKisi] = useState(1)
   const [metin, setMetin] = useState('')
   const gonder = useCagriGonder()
+  const { oturum } = useOturum()
+  const bekleyenler = useBekleyenSoslar(oturum?.kullaniciId)
+  const kuyrukta = bekleyenler.filter((b) => !b.kalici)
+  const reddedilen = bekleyenler.filter((b) => b.kalici)
 
   function sos() {
     if (!konum) {
@@ -139,7 +145,7 @@ function SosFormu({
         konumKaynagi: konum.kaynak,
         konumDogrulukM: konum.kaynak === 'gps' ? Math.round(konum.dogrulukM) : undefined,
       },
-      { onSuccess: gonderildi },
+      { onSuccess: (s) => s.durum === 'gonderildi' && gonderildi(s.cagri) },
     )
   }
 
@@ -224,6 +230,32 @@ function SosFormu({
           {!konum ? 'Önce konumunu seç' : gonder.isError ? 'Tekrar gönder' : 'Yardım çağır'}
         </span>
       </button>
+
+      {kuyrukta.length > 0 && (
+        <div role="status" className="rounded-control border border-line-2 px-2.5 py-2">
+          <p className="text-body text-ink">
+            Çağrın bu telefonda kaydedildi; bağlantı gelince kendiliğinden gönderilecek.
+          </p>
+          <p className="mt-0.5 text-small text-ink-2">
+            {kuyrukta[0].sonHata ?? 'Sunucuya ulaşılamadı'} · {sayi(kuyrukta[0].deneme)} deneme. Sayfayı kapatsan da
+            kayıt durur; açınca yeniden denenir. Aynı çağrı iki kez açılmaz. Şebeke varsa 112'yi de ara.
+          </p>
+        </div>
+      )}
+
+      {reddedilen.map((b) => (
+        <div key={b.anahtar} role="alert" className="rounded-control border border-crit px-2.5 py-2">
+          <p className="text-body text-crit">Bekleyen çağrın sunucu tarafından kabul edilmedi.</p>
+          <p className="mt-0.5 text-small text-ink-2">{b.sonHata}. Bilgileri kontrol edip yeniden gönder.</p>
+          <button
+            type="button"
+            onClick={() => bekleyeniSil(b.anahtar)}
+            className="mt-1 text-small text-ink-3 underline-offset-2 hover:text-ink-2 hover:underline"
+          >
+            Bu kaydı sil
+          </button>
+        </div>
+      ))}
 
       {gonder.isError && (
         <div role="alert" className="rounded-control border border-crit px-2.5 py-2">

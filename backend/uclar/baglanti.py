@@ -13,10 +13,9 @@ afetzedeyi ilgilendirmez. `/api/hazir` ise oturumsuz kalir ve yalniz
 
 from __future__ import annotations
 
-import ipaddress
 import json
 import os
-import socket
+import time
 
 from fastapi import APIRouter, Depends
 
@@ -38,38 +37,22 @@ def internetsiz_hazirlik_durumu(_kul: dict = Depends(kimlik.rol_gerektir(*KOORDI
         "kip": internetsiz.etkin(),
         "kalemler": kalemler,
         "ozet": internetsiz_hazirlik.ozet(kalemler),
-        # Yalniz API sureci; analiz ve metin iscileri kendi sayaclarini tutar.
-        "engellenenDisIstek": internetsiz.engellenenler(),
+        # O-5: konsol kendi saatiyle karsilastirir (ms).
+        "sunucuSaati": round(time.time() * 1000),
+        # API ve isci surecleri toplami (S-4); surec ayrintisi ayrica.
+        "engellenenDisIstek": internetsiz.engellenenler(tum=True),
+        "engellenenSurecler": internetsiz.engellenen_surecler(),
     }
 
 
 def _yerel_ipler() -> list[str]:
-    """Bu makinenin yerel agdaki IPv4 adresleri (geri donus haric).
+    """Bu makinenin telefonlarin ulasabilecegi IPv4 adresleri (yerel_ag.py):
+    butun arayuzler, etkin nokta araligi once. Sertifika da ayni listeden
+    uretilir (araclar_yerel_sertifika.py --otomatik), bu yuzden etkin nokta
+    IP'si artik sertifikanin disinda kalmaz (S-1)."""
+    import yerel_ag
 
-    Internet olmadan da calisir: makine adinin cozumlemesi yerel yapilir; UDP
-    `connect` paket gondermez, yalniz hangi arayuzun kullanilacagini sorar
-    (hedef ozel bir adres, internet gerekmez)."""
-    adaylar: list[str] = []
-    try:
-        for bilgi in socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET):
-            adaylar.append(bilgi[4][0])
-    except OSError:
-        pass
-    for hedef in ("10.255.255.255", "192.168.255.255"):
-        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-        try:
-            s.connect((hedef, 1))
-            adaylar.append(s.getsockname()[0])
-        except OSError:
-            pass
-        finally:
-            s.close()
-    sonuc = []
-    for a in dict.fromkeys(adaylar):
-        ip = ipaddress.ip_address(a)
-        if ip.is_private and not ip.is_loopback and not ip.is_unspecified:
-            sonuc.append(a)
-    return sonuc
+    return yerel_ag.yerel_ipler()
 
 
 def _adresler(tls: dict) -> list[dict]:
@@ -86,6 +69,17 @@ def _adresler(tls: dict) -> list[dict]:
             # HTTPS'te telefon yalniz sertifikada yazan IP'ye baglanabilir.
             "sertifikadaVar": (ip in sertifikadaki) if https else None,
         })
+    import yerel_ag
+
+    ad = yerel_ag.mdns_adi()
+    if ad:
+        # N-5: IP degisirse (router) ad sabit kalir. Telefonda .local cozumu
+        # Android surumune bagli; IP'ler once denenir.
+        adresler.append({
+            "adres": f"{sema}://{ad}:{port}/",
+            "kaynak": "bilgisayar adı (mDNS)",
+            "sertifikadaVar": (ad in sertifikadaki) if https else None,
+        })
     return adresler
 
 
@@ -97,10 +91,13 @@ def baglanti_bilgisi(_kul: dict = Depends(kimlik.rol_gerektir(*KOORDINASYON))):
     # Telefonun okuyacagi metin: kisa, surumlu, yalniz ihtiyac duydugu alanlar.
     # Parola ya da jeton TASIMAZ; QR'i goren biri yalniz sunucunun adresini ogrenir.
     uygun = [a["adres"] for a in adresler if a.get("sertifikadaVar") is not False]
+    # QR en cok dort adres tasir; ad varsa son sirada mutlaka girsin.
+    adli = [a["adres"] for a in adresler if a["kaynak"].startswith("bilgisayar adı") and a["adres"] in uygun][:1]
+    uygun = [x for x in uygun if x not in adli][: 4 - len(adli)] + adli
     qr = None
     if uygun:
         qr = json.dumps(
-            {"tur": QR_TURU, "s": QR_SURUMU, "adresler": uygun[:4],
+            {"tur": QR_TURU, "s": QR_SURUMU, "adresler": uygun,
              "ca": tls["caParmakIzi"] if https else None},
             ensure_ascii=False, separators=(",", ":"),
         )

@@ -34,11 +34,13 @@ servisleri kapatir, merkez bizim kendi sunucumuzdur.
 from __future__ import annotations
 
 import hmac
+import logging
 import os
 import re
 import threading
 import time
 from typing import Optional
+from urllib.parse import urlsplit
 
 from fastapi import Header, HTTPException
 
@@ -46,6 +48,7 @@ AD_DESENI = re.compile(r"^[a-z0-9][a-z0-9-]{0,39}$")
 EN_AZ_ANAHTAR = 24
 PAKET = 200
 EN_UZUN_BEKLEME_SN = 600.0
+_log = logging.getLogger("quakemind.esitleme")
 
 
 class AyarHatasi(ValueError):
@@ -92,6 +95,10 @@ def dugum_ayarlari() -> dict:
     anahtar = os.environ.get("QUAKEMIND_ESITLEME_ANAHTARI", "").strip()
     if not re.match(r"^https?://[A-Za-z0-9.\-]+(:\d+)?(/.*)?$", url):
         raise AyarHatasi("QUAKEMIND_MERKEZ_URL http(s) adresi olmalı.")
+    if url.startswith("http://") and not _yerel_konak(urlsplit(url).hostname or ""):
+        # S-6: dugum anahtari her istekte gider; duz HTTP'de yolda okunur.
+        raise AyarHatasi("QUAKEMIND_MERKEZ_URL internetteki bir merkez için https olmalı "
+                         "(düz http yalnız yerel ağ adresinde: 192.168.x.x, 10.x.x.x, .local).")
     if not AD_DESENI.match(ad):
         raise AyarHatasi("QUAKEMIND_DUGUM_ADI yalnız a-z, 0-9 ve - içerebilir.")
     if len(anahtar) < EN_AZ_ANAHTAR:
@@ -101,6 +108,29 @@ def dugum_ayarlari() -> dict:
     except ValueError:
         aralik = 30.0
     return {"url": url, "ad": ad, "anahtar": anahtar, "aralik": aralik}
+
+
+def _yerel_konak(konak: str) -> bool:
+    """Duz HTTP'ye izin verilen konak: ozel/geri donus IP ya da yerel ad."""
+    import ipaddress
+
+    konak = konak.strip("[]").lower()
+    try:
+        ip = ipaddress.ip_address(konak)
+        return ip.is_private or ip.is_loopback or ip.is_link_local
+    except ValueError:
+        return konak == "localhost" or konak.endswith((".localhost", ".local", ".lan", ".home.arpa", ".internal"))
+
+
+def eski_kayitlar_gitsin() -> bool:
+    """S-7: esitleme ilk kez acildiginda bu sunucudaki ESKI kayitlar da
+    gitsin mi? Varsayilan evet (sahada esitleme sonradan acilabilir). Prova
+    yapilmis bir laptopta prova kayitlari gercek gibi merkeze gitmesin diye
+    `QUAKEMIND_ESITLEME_ESKI_KAYITLAR=gonderme`."""
+    deger = os.environ.get("QUAKEMIND_ESITLEME_ESKI_KAYITLAR", "gonder").strip().lower()
+    if deger not in ("gonder", "gonderme"):
+        raise AyarHatasi("QUAKEMIND_ESITLEME_ESKI_KAYITLAR: gonder | gonderme")
+    return deger == "gonder"
 
 
 # ---- merkez: dugum dogrulama (uclar icin bagimlilik) -----------------------
@@ -136,6 +166,7 @@ class Esitleyici:
         self.son_hata: Optional[str] = None
         self.gonderilen = 0
         self.alinan = 0
+        self.reddedilen = 0
         self._bekleme = ayar["aralik"]
 
     # -- HTTP --
@@ -166,10 +197,21 @@ class Esitleyici:
                 y = self._http().post("/api/esitleme/al", json={"kayitlar": paket}, headers=self._basliklar())
                 if y.status_code != 200:
                     raise RuntimeError(f"merkez {y.status_code}: {y.text[:200]}")
-                alinan = set(y.json().get("alinan") or [])
-                # Merkezin reddettigi kayit (bicim hatasi) tekrar tekrar
-                # gonderilmesin diye o da isaretlenir; sayisi gunluge yazilir.
-                self.depo.degisim_gonderildi([b["sira"] for b in paket])
+                govde = y.json()
+                alinan = set(govde.get("alinan") or [])
+                # Merkezin reddettigi kayit tekrar tekrar gonderilmesin diye
+                # gonderildi sayilir; ama sessizce kaybolmaz (S-2): reddedildi
+                # ve nedeni yazilir, gunluge uyari duser, durum ekraninda
+                # gorunur, `reddedilenleri_yeniden_dene` ile geri alinir.
+                nedenler = {r.get("sira"): r.get("neden") for r in govde.get("reddedilenler") or []
+                            if isinstance(r, dict)}
+                redler = [(b["sira"], nedenler.get(b["sira"]) or "merkez almadi")
+                          for b in paket if b["sira"] not in alinan]
+                self.depo.degisim_gonderildi([b["sira"] for b in paket if b["sira"] in alinan])
+                if redler:
+                    self.depo.degisim_reddedildi(redler)
+                    self.reddedilen += len(redler)
+                    _log.warning("Esitleme: merkez %d kaydi reddetti (ilk neden: %s)", len(redler), redler[0][1])
                 toplam += len(alinan)
             if silinmis:
                 self.depo.degisim_gonderildi(silinmis)
@@ -256,7 +298,14 @@ class Esitleyici:
             "sonHata": self.son_hata,
             "sonrakiDenemeSn": self._bekleme,
             "imlec": int(self.depo.esitleme_deger("merkez_imleci") or 0),
+            # S-2: merkezin reddettigi kayitlar (veritabanindan; yeniden baslatmada kaybolmaz).
+            "reddedilen": self.depo.degisim_red_ozeti(),
         }
+
+    def reddedilenleri_yeniden_dene(self) -> int:
+        n = self.depo.degisim_reddedilenleri_geri_al()
+        self.simdi()
+        return n
 
 
 _esitleyici: Optional[Esitleyici] = None
@@ -273,9 +322,14 @@ def baslat(depo) -> Optional[str]:
     elif r == "merkez":
         dugumler()
         merkez_adi()
-    kurulum = depo.esitleme_kur(r)
+    eski = eski_kayitlar_gitsin()
+    kurulum = depo.esitleme_kur(r, eski_kayitlar=eski)
     if kurulum["doldurulan"]:
-        print(f"Esitleme: {kurulum['doldurulan']} eski kayit gunluge eklendi", flush=True)
+        print(f"Esitleme: {kurulum['doldurulan']} eski kayit gunluge eklendi (merkeze gidecek; "
+              "istemiyorsaniz QUAKEMIND_ESITLEME_ESKI_KAYITLAR=gonderme)", flush=True)
+    elif kurulum.get("atlanan"):
+        print(f"Esitleme: {kurulum['atlanan']} eski kayit merkeze GONDERILMEYECEK "
+              "(QUAKEMIND_ESITLEME_ESKI_KAYITLAR=gonderme)", flush=True)
     if r == "dugum":
         _esitleyici = Esitleyici(depo, ayar)
         _esitleyici.baslat()

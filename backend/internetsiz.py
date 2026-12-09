@@ -23,7 +23,10 @@ acilista devralir. Acikken:
     gosterim boyunca 0). Merkez sunucunun adresi (`QUAKEMIND_MERKEZ_URL`) ve
     `QUAKEMIND_INTERNETSIZ_IZINLI` ile verilen adlar serbesttir. Koruma surec
     basinadir: API sureci `kipi_uygula()`, analiz ve metin iscileri kendi
-    baslaticilarinda `ag_korumasi_kur()` cagirir.
+    baslaticilarinda `ag_korumasi_kur()` cagirir. Sayac da surec basinadir;
+    her surec engellediklerini `veri/internetsiz_engellenen/<pid>.json`
+    dosyasina yazar ve `engellenenler(tum=True)` hepsini toplar (S-4: eskiden
+    yalniz API sureci sayiliyordu, isciler "0" gorunuyordu).
 
 Kip merkez sunucuyla esitlemeyi KAPATMAZ (`esitleme.py`): o bizim kendi
 baglantimiz, internet geldiginde zaten denenir. Kip "kamuya acik dis
@@ -35,6 +38,7 @@ tablo elle yazilmis bir iddia degildir. `/api/internetsiz` bunu doner.
 """
 from __future__ import annotations
 
+import errno
 import ipaddress
 import json
 import logging
@@ -72,7 +76,16 @@ _log = logging.getLogger("quakemind.internetsiz")
 _kilit = threading.Lock()
 _engellenen: Counter[str] = Counter()
 _ozgun_getaddrinfo = socket.getaddrinfo
+_ozgun_gethostbyname = socket.gethostbyname
+_ozgun_gethostbyname_ex = socket.gethostbyname_ex
+_ozgun_connect = socket.socket.connect
+_ozgun_connect_ex = socket.socket.connect_ex
+_cozulen_izinli: set[str] = set()
 _korumali = False
+_surec = "api"
+# Sureclerin engel sayaclari: kipi_uygula() API surecinde ayarlar ve bosaltir;
+# isciler ortami devralir. Degisken yoksa (testler) dosya yazilmaz.
+ENGEL_DEGISKENI = "QUAKEMIND_ENGEL_DIZINI"
 
 
 def etkin() -> bool:
@@ -92,7 +105,16 @@ def kipi_uygula() -> bool:
     os.environ["HF_HUB_DISABLE_TELEMETRY"] = "1"
     # Yol maskesi: yerel kopya yoksa Overpass'a gitmez, bos maske + uyari.
     os.environ["QUAKEMIND_OFFLINE_ONLY"] = "1"
-    ag_korumasi_kur()
+    # Engel sayaclari dizini: onceki calismanin dosyalari silinir (sayac bu
+    # acilistan beri). Isci surecleri bu degiskeni devralir.
+    dizin = Path(os.environ.setdefault(ENGEL_DEGISKENI, str(VERI / "internetsiz_engellenen")))
+    try:
+        dizin.mkdir(parents=True, exist_ok=True)
+        for eski in dizin.glob("*.json"):
+            eski.unlink(missing_ok=True)
+    except OSError:
+        pass
+    ag_korumasi_kur("api")
     return True
 
 
@@ -148,24 +170,111 @@ def yerel_mi(konak) -> bool:
     return ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_unspecified
 
 
+def _engelle(host) -> str:
+    ad = host.decode("ascii", "ignore") if isinstance(host, bytes) else str(host)
+    with _kilit:
+        _engellenen[ad] += 1
+        ilk = _engellenen[ad] == 1
+        _sayaci_yaz()
+    if ilk:
+        _log.warning("Internetsiz kip: dis adres engellendi (%s sureci): %s", _surec, ad)
+    return ad
+
+
 def _korumali_getaddrinfo(host, *args, **kwargs):
     if not yerel_mi(host):
-        ad = host.decode("ascii", "ignore") if isinstance(host, bytes) else str(host)
-        with _kilit:
-            _engellenen[ad] += 1
-            ilk = _engellenen[ad] == 1
-        if ilk:
-            _log.warning("Internetsiz kip: dis adres engellendi: %s", ad)
+        ad = _engelle(host)
         raise socket.gaierror(socket.EAI_NONAME, f"Internetsiz kip: {ad} adresine cikilmaz")
-    return _ozgun_getaddrinfo(host, *args, **kwargs)
+    sonuc = _ozgun_getaddrinfo(host, *args, **kwargs)
+    # Izinli bir ad (merkez) internetteki bir IP'ye cozulebilir: o IP'lere
+    # baglanti da serbest kalsin (asagidaki connect korumasi).
+    if host is not None and _ip_degil(host):
+        genel = {a[4][0] for a in sonuc if not yerel_mi(a[4][0])}
+        if genel:
+            with _kilit:
+                _cozulen_izinli.update(genel)
+    return sonuc
 
 
-def ag_korumasi_kur() -> None:
-    """Bu surecte dis adres cozumlemesini kapatir. Kip kapaliysa bir sey yapmaz."""
-    global _korumali
+def _ip_degil(host) -> bool:
+    try:
+        ipaddress.ip_address(str(host).strip("[]").split("%", 1)[0])
+        return False
+    except ValueError:
+        return True
+
+
+def _korumali_gethostbyname(host):
+    if not yerel_mi(host):
+        ad = _engelle(host)
+        raise socket.gaierror(socket.EAI_NONAME, f"Internetsiz kip: {ad} adresine cikilmaz")
+    return _ozgun_gethostbyname(host)
+
+
+def _korumali_gethostbyname_ex(host):
+    if not yerel_mi(host):
+        ad = _engelle(host)
+        raise socket.gaierror(socket.EAI_NONAME, f"Internetsiz kip: {ad} adresine cikilmaz")
+    return _ozgun_gethostbyname_ex(host)
+
+
+def _dis_ip_mi(sok, adres) -> bool:
+    """G-6: ad cozmeden dogrudan internetteki bir IP'ye baglanma denemesi mi?"""
+    if sok.family not in (socket.AF_INET, socket.AF_INET6) or not isinstance(adres, tuple) or not adres:
+        return False
+    host = adres[0]
+    if _ip_degil(host) or yerel_mi(host):
+        return False
+    with _kilit:
+        return str(host) not in _cozulen_izinli
+
+
+def _korumali_connect(self, adres):
+    if _dis_ip_mi(self, adres):
+        ad = _engelle(adres[0])
+        raise ConnectionRefusedError(errno.ECONNREFUSED, f"Internetsiz kip: {ad} adresine cikilmaz")
+    return _ozgun_connect(self, adres)
+
+
+def _korumali_connect_ex(self, adres):
+    if _dis_ip_mi(self, adres):
+        _engelle(adres[0])
+        return errno.ECONNREFUSED
+    return _ozgun_connect_ex(self, adres)
+
+
+def _sayaci_yaz() -> None:
+    """Kilit icinde cagrilir. Engel seyrek oldugu icin her engelde yazilir."""
+    dizin = os.environ.get(ENGEL_DEGISKENI)
+    if not dizin:
+        return
+    yol = Path(dizin) / f"{os.getpid()}.json"
+    try:
+        yol.parent.mkdir(parents=True, exist_ok=True)
+        gecici = yol.with_suffix(".yaziliyor")
+        gecici.write_text(json.dumps({"surec": _surec, "pid": os.getpid(), "engellenen": dict(_engellenen)}),
+                          encoding="utf-8")
+        gecici.replace(yol)
+    except OSError:
+        pass
+
+
+def ag_korumasi_kur(surec: str = "api") -> None:
+    """Bu surecte dis adres cozumlemesini kapatir. Kip kapaliysa bir sey yapmaz.
+    `surec`: sayacin hangi surece ait oldugu (api, uydu-iscisi, metin-iscisi)."""
+    global _korumali, _surec
     if not etkin() or _korumali:
         return
+    _surec = surec
     socket.getaddrinfo = _korumali_getaddrinfo
+    socket.gethostbyname = _korumali_gethostbyname
+    socket.gethostbyname_ex = _korumali_gethostbyname_ex
+    # G-6: ad cozmeden IP'ye baglanan kod (ham soket, requests'e IP verilmesi).
+    # Kalan acik: Windows'ta asyncio Proactor dongusu baglanmayi soketin
+    # connect'i yerine ConnectEx ile yapar; o yol bu korumanin disindadir.
+    # Bu kod guvenlik duvari degildir, kazara cikisi yakalar.
+    socket.socket.connect = _korumali_connect
+    socket.socket.connect_ex = _korumali_connect_ex
     _korumali = True
 
 
@@ -173,15 +282,41 @@ def ag_korumasini_kaldir() -> None:
     """Testler icin."""
     global _korumali
     socket.getaddrinfo = _ozgun_getaddrinfo
+    socket.gethostbyname = _ozgun_gethostbyname
+    socket.gethostbyname_ex = _ozgun_gethostbyname_ex
+    socket.socket.connect = _ozgun_connect
+    socket.socket.connect_ex = _ozgun_connect_ex
     _korumali = False
+    with _kilit:
+        _cozulen_izinli.clear()
     with _kilit:
         _engellenen.clear()
 
 
-def engellenenler() -> dict[str, int]:
-    """Bu surecte engellenen dis adresler ve sayilari."""
+def engellenen_surecler() -> list[dict]:
+    """Butun sureclerin (API + isciler) engel sayaclari: [{surec, pid, engellenen}]."""
     with _kilit:
-        return dict(_engellenen.most_common())
+        kendi = {"surec": _surec, "pid": os.getpid(), "engellenen": dict(_engellenen)}
+    sonuc = {kendi["pid"]: kendi}
+    dizin = os.environ.get(ENGEL_DEGISKENI)
+    if dizin and Path(dizin).is_dir():
+        for yol in Path(dizin).glob("*.json"):
+            d = _json(yol)
+            if isinstance(d, dict) and isinstance(d.get("engellenen"), dict) and d.get("pid") != kendi["pid"]:
+                sonuc[d.get("pid")] = d
+    return [d for d in sonuc.values() if d["engellenen"]]
+
+
+def engellenenler(tum: bool = False) -> dict[str, int]:
+    """Engellenen dis adresler ve sayilari. `tum=False`: yalniz bu surec;
+    `tum=True`: API ve isci surecleri toplami (hazirlik ekrani bunu gosterir)."""
+    if not tum:
+        with _kilit:
+            return dict(_engellenen.most_common())
+    toplam: Counter[str] = Counter()
+    for d in engellenen_surecler():
+        toplam.update({str(k): int(v) for k, v in d["engellenen"].items()})
+    return dict(toplam.most_common())
 
 
 # ---- ozellik matrisi -------------------------------------------------------

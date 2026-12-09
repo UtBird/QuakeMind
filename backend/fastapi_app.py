@@ -43,6 +43,7 @@ from uclar import (  # noqa: E402
     ihbar,
     il_paketi,
     islem,
+    p2p,
     kamera,
     kapanma,
     katmanlar,
@@ -102,6 +103,7 @@ for modul in (
     guzergah,
     zaman,
     esitleme,
+    p2p,
 ):
     app.include_router(modul.yonlendirici)
 

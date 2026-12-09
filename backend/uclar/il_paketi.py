@@ -9,6 +9,13 @@ sonra internetsiz de toplanma alanlarini ve yakin hizmetleri gosterir.
   kutuyla kesisen harita altligi bolgeleri. `surum` icerigin ozetidir:
   telefon elindeki surum ayniysa yeniden indirmez.
 
+Hangi hizmet hangi ilin (S-14). Il sinir poligonu elimizde yok. Eskiden
+ilin kutusundaki (dikdortgen) her hizmet pakete giriyordu; kutu komsu ilin
+bir kismini da kapsadigi icin komsu ilin hastaneleri de geliyordu. Simdi
+hizmet, kendisine EN YAKIN AFAD toplanma alaninin iline atanir. Yaklasiktir:
+il sinirina cok yakin bir nokta yanlis ile dusebilir; `hizmetKapsami.yontem`
+bunu yazar.
+
 Kimlikler `/api/yakin-yerler` ile aynidir (`afad-<sira>`, OSM kimligi): cihazdaki
 kayit ile sunucudan gelen ayni yeri gosterir. Hizmet verisi yalniz altligi
 uretilmis bolgelerde vardir; disarida liste bos gelir ve `hizmetKapsami` bunu
@@ -21,8 +28,10 @@ import hashlib
 import json
 import time
 from functools import lru_cache
+from typing import Optional
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, Header, HTTPException, Response
+from fastapi.responses import JSONResponse
 
 import cekirdek as ck
 import kimlik
@@ -63,6 +72,33 @@ def _iller() -> dict[str, dict]:
     return iller
 
 
+@lru_cache(maxsize=1)
+def _il_agaci():
+    """Butun toplanma alanlari icin en yakin komsu agaci: (agac, il kodlari).
+    Enlem/boylam duz koordinat olarak kullanilir; ayni enlem kusaginda
+    'en yakin' karsilastirmasi icin yeterli (yaklasik, bkz. modul notu)."""
+    import numpy as np
+    from scipy.spatial import cKDTree
+
+    noktalar, kodlar = [], []
+    for kod, d in _iller().items():
+        for _, _, _, la, lo in d["kayitlar"]:
+            noktalar.append((lo * np.cos(np.radians(la)), la))
+            kodlar.append(kod)
+    return cKDTree(np.array(noktalar)), np.array(kodlar)
+
+
+def _ildeki_hizmetler(kod: str, adaylar: list[dict]) -> list[dict]:
+    if not adaylar:
+        return []
+    import numpy as np
+
+    agac, kodlar = _il_agaci()
+    xy = np.array([(y["lon"] * np.cos(np.radians(y["lat"])), y["lat"]) for y in adaylar])
+    _, en_yakin = agac.query(xy)
+    return [y for y, i in zip(adaylar, en_yakin) if kodlar[i] == kod]
+
+
 @yonlendirici.get("/iller")
 def il_listesi(_kul: dict = Depends(kimlik.kullanici)):
     iller = _iller()
@@ -73,6 +109,12 @@ def il_listesi(_kul: dict = Depends(kimlik.kullanici)):
         ),
         "kaynak": "AFAD toplanma alanları listesi",
     }
+
+
+def _kaynak_zamani() -> int:
+    yollar = [ck.ROAD_ROOT / "data" / "tum_turkiye_toplanma_alanlari.json", yerler.ALTLIK / "hizmetler.json"]
+    zamanlar = [y.stat().st_mtime for y in yollar if y.exists()]
+    return round(max(zamanlar) * 1000) if zamanlar else round(time.time() * 1000)
 
 
 @lru_cache(maxsize=96)
@@ -92,9 +134,9 @@ def _paket(kod: str) -> dict:
     if h:
         veri = h[0]
         hizmet_kaynagi = veri.get("kaynak")
-        for y in veri["yerler"]:
-            if w <= y["lon"] <= e and s <= y["lat"] <= n:
-                hizmetler.append({"id": y["osm"], "tur": y["tur"], "ad": y.get("ad"), "lat": y["lat"], "lon": y["lon"]})
+        kutudakiler = [y for y in veri["yerler"] if w <= y["lon"] <= e and s <= y["lat"] <= n]
+        for y in _ildeki_hizmetler(kod, kutudakiler):
+            hizmetler.append({"id": y["osm"], "tur": y["tur"], "ad": y.get("ad"), "lat": y["lat"], "lon": y["lon"]})
 
     def kesisir(b):
         bw, bs, be, bn = b["kutu"]
@@ -107,11 +149,15 @@ def _paket(kod: str) -> dict:
         "kod": kod,
         "il": d["ad"],
         "surum": surum,
-        "uretildi": round(time.time() * 1000),
+        # Kaynak verinin tarihi (S-14): AFAD listesi ve hizmet dosyasinin en
+        # yenisi. Eskiden paketin bellekte hesaplandigi an yaziliyordu.
+        "uretildi": _kaynak_zamani(),
         "kutu": kutu,
         **icerik,
         "hizmetKapsami": {
             "bolgeler": bolgeler,
+            "yontem": "Hizmet, en yakın AFAD toplanma alanının iline atanır (il sınırı verisi yok; "
+                      "sınıra çok yakın bir nokta komşu ile düşebilir).",
             "not": None if bolgeler else
             "Bu ilde hizmet noktası verisi üretilmedi; liste boş olması orada hastane olmadığı anlamına gelmez.",
         },
@@ -121,8 +167,18 @@ def _paket(kod: str) -> dict:
 
 
 @yonlendirici.get("/{kod}")
-def il_paketi(kod: str, _kul: dict = Depends(kimlik.kullanici)):
+def il_paketi(
+    kod: str,
+    if_none_match: Optional[str] = Header(default=None),
+    _kul: dict = Depends(kimlik.kullanici),
+):
+    """`ETag` paketin surumudur. Telefon elindeki surumu `If-None-Match` ile
+    gonderirse ve degismediyse 304 doner (govde yok; zayif baglantida tasarruf)."""
     kod = kod.strip().lower()
     if kod not in _iller():
         raise HTTPException(status_code=404, detail="Bu il için paket yok. Liste: /api/il-paketi/iller")
-    return _paket(kod)
+    paket = _paket(kod)
+    etiket = f'"{paket["surum"]}"'
+    if if_none_match and etiket in [x.strip() for x in if_none_match.split(",")]:
+        return Response(status_code=304, headers={"ETag": etiket})
+    return JSONResponse(paket, headers={"ETag": etiket, "Cache-Control": "private, no-cache"})

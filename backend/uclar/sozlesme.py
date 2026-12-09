@@ -99,7 +99,16 @@ def _sos_cikti(k: dict) -> dict:
         # Acik cagri yeniden gonderildiyse (J-167 S-2): kac kez, en son ne zaman.
         "guncellemeSayisi": ek.get("guncellemeSayisi") or 0,
         "sonGuncelleme": _ms(ek["sonGuncelleme"]) if ek.get("sonGuncelleme") else None,
+        # Telefondan telefona geldiyse (uclar/p2p.py): kac atlama, gecikme,
+        # cihaz bir hesaba bagli mi. Araci telefonun kimligi verilmez.
+        "p2p": _p2p_ozeti(ek.get("p2p")),
     }
+
+
+def _p2p_ozeti(p: Optional[dict]) -> Optional[dict]:
+    if not isinstance(p, dict):
+        return None
+    return {"atlama": p.get("atlama"), "gecikmeSn": p.get("gecikmeSn"), "dogrulanmis": bool(p.get("dogrulanmis"))}
 
 
 # --- hasar noktalari -------------------------------------------------------
@@ -210,9 +219,8 @@ def sos_ac(
     import hiz_siniri
 
     hiz_siniri.sos_kontrol(kul["id"], hiz_siniri.istemci_ip(http))
-    depo = aktif_depo()
     try:
-        kayit, guncellendi = depo.sos_ac_ya_da_guncelle(
+        kayit, guncellendi = sos_kaydet(
             lon=istek.lon,
             lat=istek.lat,
             oncelik=istek.oncelik,
@@ -228,20 +236,48 @@ def sos_ac(
         # Ayni anahtarla iki istek ayni anda geldi; ikincisi buraya duser.
         return _sos_tekrar_yaniti(kul, t.sos_id, t.istek_ozeti, ozet, yanit)
     if guncellendi:
-        # Isi haritasi ve kuyruk kisiyi bir kez sayar: yeni nokta yazilmaz.
         yanit.status_code = 200
-        canli_yayin.yayinla("yeni-sos", id=kayit["id"], durum=kayit["durum"])
         cikti = gorevleri_ekle("sos", [kayit], [_sos_cikti(kayit)], afetzede=kul["rol"] == "afetzede")[0]
         return {**cikti, "guncellendi": True}
+    return {**_sos_cikti(kayit), "gorevler": []}
+
+
+def sos_kaydet(
+    *,
+    lon: float,
+    lat: float,
+    oncelik: str,
+    metin: Optional[str],
+    mahalle: Optional[str],
+    kullanici_id: str,
+    kanal: Optional[str],
+    ek: Optional[dict],
+    istemci_anahtari: Optional[str] = None,
+    istek_ozeti: Optional[str] = None,
+) -> tuple[dict, bool]:
+    """SOS'u yazar (yeni ya da acik olani gunceller), isi haritasi noktasini
+    ekler ve canli akisa yayar. `POST /api/sos` ve P2P (uclar/p2p.py) ayni
+    yoldan gecer: P2P ile gelen SOS konsolda digerleriyle ayni davranir.
+    Ayni anahtar daha once kullanildiysa `SosTekrari` firlatir.
+    Doner: (kayit, guncellendi_mi)."""
+    depo = aktif_depo()
+    kayit, guncellendi = depo.sos_ac_ya_da_guncelle(
+        lon=lon, lat=lat, oncelik=oncelik, metin=metin, mahalle=mahalle, kullanici_id=kullanici_id,
+        kanal=kanal, ek=ek, istemci_anahtari=istemci_anahtari, istek_ozeti=istek_ozeti,
+    )
+    if guncellendi:
+        # Isi haritasi ve kuyruk kisiyi bir kez sayar: yeni nokta yazilmaz.
+        canli_yayin.yayinla("yeni-sos", id=kayit["id"], durum=kayit["durum"])
+        return kayit, True
     # Cagri ayni zamanda ortak sozlesmeye bir nokta olarak duser: birlesik isi
     # haritasinin "SOS" kanali bu noktalardan beslenir.
     depo.hasar_ekle(
-        lon=istek.lon,
-        lat=istek.lat,
-        skor={"kritik": 1.0, "yuksek": 0.75, "orta": 0.45}[istek.oncelik],
+        lon=lon,
+        lat=lat,
+        skor={"kritik": 1.0, "yuksek": 0.75, "orta": 0.45}[oncelik],
         guven=1.0,
         kaynak="sos",
-        etiket=istek.metin,
+        etiket=metin,
         zaman=kayit["zaman"],
     )
     canli_yayin.yayinla(
@@ -252,7 +288,7 @@ def sos_ac(
         oncelik=kayit["oncelik"],
         mahalle=kayit.get("mahalle"),
     )
-    return {**_sos_cikti(kayit), "gorevler": []}
+    return kayit, False
 
 
 def _sos_tekrar_yaniti(kul: dict, sos_id: str, kayitli_ozet: str, ozet: Optional[str], yanit: Response) -> dict:

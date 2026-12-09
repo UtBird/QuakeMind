@@ -1,7 +1,7 @@
 import { useCallback } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { apiGet } from './istemci'
-import { dogruluk } from '@/lib/bicim'
+import { dogruluk, sureMetni } from '@/lib/bicim'
 import type { SorguAraligi } from '@/durum/zamanDurumu'
 import type { Gorev } from './gorev'
 
@@ -81,6 +81,24 @@ export type SosCagrisi = {
   sonGuncelleme?: number | null
   /** Yalnız gönderme yanıtında: bu basış yeni çağrı açmadı, var olanı güncelledi. */
   guncellendi?: boolean
+  /** Telefondan telefona (P2P) geldiyse: kaç atlama, gecikme, cihaz bir hesaba bağlı mı. */
+  p2p?: P2POzeti | null
+}
+
+export type P2POzeti = { atlama: number | null; gecikmeSn: number | null; dogrulanmis: boolean }
+
+/** P2P ile gelen kaydın nasıl geldiği, tek satır (P2P_SOZLESMESI.md). */
+export function p2pMetni(p: P2POzeti): string {
+  const atlama = p.atlama ? `${p.atlama} telefon üzerinden` : 'doğrudan'
+  const gecikme =
+    p.gecikmeSn == null
+      ? 'gecikme bilinmiyor (telefon saati)'
+      : p.gecikmeSn < 1
+        ? '1 sn içinde'
+        : p.gecikmeSn < 60
+          ? `${Math.round(p.gecikmeSn)} sn gecikmeyle`
+          : `${sureMetni(Math.round(p.gecikmeSn / 60))} gecikmeyle`
+  return `Telefondan telefona geldi: ${atlama}, ${gecikme}`
 }
 
 /**

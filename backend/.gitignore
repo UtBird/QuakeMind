@@ -51,3 +51,5 @@ veri/karo_onbellek/
 veri/tls/
 # Yerel OSM yol ve tesis kesiti (araclar_osm_indir.py, J-187); HF den yeniden iner.
 veri/osm/
+# P2P proje anahtarlari (p2p_anahtar.py): ozel anahtar, depoya girmez.
+veri/p2p/

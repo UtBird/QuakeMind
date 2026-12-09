@@ -10,7 +10,7 @@ bu kuralları **istisnasız** uygular. Ayrıntılar iki belgede:
 | `PROJE_DOSYASI.md` | Sistem ve veri mimarisinin akademik tanıtımı (kanıt etiketli) |
 | `EKSIKLER_VE_SORUNLAR.md` | Açık sorunların kimlikli takibi |
 
-Son güncelleme: 29 Kasım 2026 (internetsiz çalışma, §10; veritabanı gerçeği: SQLite, §2–4 ve §10).
+Son güncelleme: 9 Aralık 2026 (internetsiz çalışma ve P2P sunucu tarafı, §10; veritabanı gerçeği: SQLite, §2–4 ve §10).
 
 ---
 
@@ -124,6 +124,11 @@ yeni konsol devralır. Eski web'de yalnız kritik düzeltme yapılır.
     muaftır.
   - Dış servise giden yeni kod ya `internetsiz.dis_servis_gerekli(...)` ile 503 döner ya da
     önbellekten çalışır.
+  - **P2P (telefondan telefona):** sunucu tarafı var (`uclar/p2p.py`, sözleşme
+    `mobile/docs/P2P_SOZLESMESI.md`), Android tarafı yapılmadı. Zarf biçimi ve imza metni
+    sözleşmedir: değişirse `tests/veri/p2p_vektor.json` ve sözleşme birlikte güncellenir.
+    Benzetim (`araclar_p2p_simulasyon.py`) sunucuyu sınar, saha teslim oranı ölçmez.
+  - Açık işlerin listesi: `INTERNETSIZ_VE_P2P_EKSIKLER.md` §1.1.
 - **Raspberry Pi kapsam dışı** (donanım ve bütçe yok). Pi'ye bağlı ölçüm ve ağ işleri
   (OPTIMIZASYON madde 34–36, 38–39) J-198'de bekler; `backend/OPTIMIZASYON_ANALIZI.md`'nin
   Pi bölümleri geçerli değil.

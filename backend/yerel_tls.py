@@ -19,6 +19,21 @@ projeye ozel, bu laptopta uretilen bir yerel sertifika otoritesi (CA).
   anahtar sizsa bile bankanin ya da baska bir genel sitenin sahte sertifikasi
   gecmez: istemci (OpenSSL, tarayicilar, Android) kisiti zincir dogrulamasinda
   uygular. Kisitsiz eski CA `durum()["adKisiti"] = False` doner.
+* Kullanim amaci kisiti (Extended Key Usage, yalniz sunucu kimligi -- G-1):
+  Ad kisiti yalniz DNS adlarini ve IP'leri kapsar; kod imzalama ve e-posta
+  (S/MIME) sertifikasini durdurmaz. Olculdu (8 Aralik 2026, OpenSSL 3.5.5):
+  kisitsiz amacli CA ile imzalanan kod imzalama ve `destek@banka.com.tr`
+  e-posta sertifikalari `openssl verify` ile GECIYORDU. Uc onlem:
+    - EKU=serverAuth (e-posta ve istemci sertifikasini OpenSSL'de durdurur;
+      Windows ve Chrome da EKU'yu zincirde uygular),
+    - dizin adi kisiti `O=QuakeMind yerel` (OpenSSL kod imzalama amacinda
+      CA'nin EKU'suna BAKMIYOR, olculdu; sahip adi kisiti bunu durdurur),
+    - e-posta kisiti `quakemind.invalid` (hicbir gercek adres).
+  Kalan risk: sahip adi `O=QuakeMind yerel, CN=<istenen ad>` olan bir kod
+  imzalama sertifikasi dizin kisitindan gecer; Windows'ta EKU'nun bunu
+  durdurmasi beklenir ama Windows'ta denenmedi. Bu yuzden CA'yi baska
+  bilgisayara kurarken amaci "Sunucu Kimlik Dogrulamasi" ile sinirlayin
+  (DEMO_CALISTIRMA.md 8.2). Eski CA `durum()["amacKisiti"] = False` doner.
 """
 
 from __future__ import annotations
@@ -60,12 +75,25 @@ def yerel_ip_mi(ip: str) -> bool:
     return any(adres in ipaddress.ip_network(a) for a in IZINLI_AGLAR)
 
 
+KURUM = "QuakeMind yerel"
+# E-posta ad kisiti: gercek bir alan adi olamayan (.invalid, RFC 2606) tek alan.
+# Kisitta e-posta turu bulundugu icin baska her e-posta adresi kisit disidir.
+EPOSTA_KISITI = "quakemind.invalid"
+
+
 def _ad_kisiti():
+    """Ad kisiti. DNS ve IP: yalniz yerel adlar ve ozel aglar. Dizin adi: her
+    sertifikanin sahibi `O=QuakeMind yerel` altinda olmali (G-1: OpenSSL kod
+    imzalama amacinda CA'nin EKU'suna bakmiyor; sahip adi kisiti bunu da
+    durdurur). E-posta: yalniz `quakemind.invalid`, yani hicbir gercek adres."""
     from cryptography import x509
+    from cryptography.x509.oid import NameOID
 
     return x509.NameConstraints(
         permitted_subtrees=[x509.DNSName(a) for a in IZINLI_ADLAR]
-        + [x509.IPAddress(ipaddress.ip_network(a)) for a in IZINLI_AGLAR],
+        + [x509.IPAddress(ipaddress.ip_network(a)) for a in IZINLI_AGLAR]
+        + [x509.DirectoryName(x509.Name([x509.NameAttribute(NameOID.ORGANIZATION_NAME, KURUM)])),
+           x509.RFC822Name(EPOSTA_KISITI)],
         excluded_subtrees=None,
     )
 
@@ -100,11 +128,11 @@ def ca_uret(zorla: bool = False) -> bool:
     from cryptography import x509
     from cryptography.hazmat.primitives import hashes, serialization
     from cryptography.hazmat.primitives.asymmetric import ec
-    from cryptography.x509.oid import NameOID
+    from cryptography.x509.oid import ExtendedKeyUsageOID, NameOID
 
     anahtar = ec.generate_private_key(ec.SECP256R1())
     ad = x509.Name([
-        x509.NameAttribute(NameOID.ORGANIZATION_NAME, "QuakeMind yerel"),
+        x509.NameAttribute(NameOID.ORGANIZATION_NAME, KURUM),
         x509.NameAttribute(NameOID.COMMON_NAME, "QuakeMind yerel CA"),
     ])
     simdi = dt.datetime.now(dt.timezone.utc)
@@ -123,6 +151,8 @@ def ca_uret(zorla: bool = False) -> bool:
                                      encipher_only=False, decipher_only=False), critical=True)
         .add_extension(x509.SubjectKeyIdentifier.from_public_key(anahtar.public_key()), critical=False)
         .add_extension(_ad_kisiti(), critical=True)
+        # G-1: yalniz HTTPS sunucusu. Kod imzalama, e-posta, istemci kimligi yok.
+        .add_extension(x509.ExtendedKeyUsage([ExtendedKeyUsageOID.SERVER_AUTH]), critical=False)
         .sign(anahtar, hashes.SHA256())
     )
     _yaz(CA_ANAHTAR, anahtar.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8,
@@ -158,7 +188,9 @@ def sunucu_uret(adlar: Iterable[str] = (), ipler: Iterable[str] = ()) -> list[st
     simdi = dt.datetime.now(dt.timezone.utc)
     sertifika = (
         x509.CertificateBuilder()
-        .subject_name(x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, tum_adlar[-1])]))
+        # Sahip adi CA'nin dizin adi kisitinin icinde (O=QuakeMind yerel).
+        .subject_name(x509.Name([x509.NameAttribute(NameOID.ORGANIZATION_NAME, KURUM),
+                                 x509.NameAttribute(NameOID.COMMON_NAME, tum_adlar[-1])]))
         .issuer_name(ca.subject)
         .public_key(anahtar.public_key())
         .serial_number(x509.random_serial_number())
@@ -182,12 +214,13 @@ def durum() -> dict:
     """Sertifika var mi, hangi adlar icin, ne zaman bitiyor, CA parmak izi,
     CA'da ad kisiti var mi."""
     if not (SUNUCU_SERTIFIKA.exists() and SUNUCU_ANAHTAR.exists() and CA_SERTIFIKA.exists()):
-        return {"hazir": False, "adlar": [], "bitis": None, "caParmakIzi": None, "adKisiti": None}
+        return {"hazir": False, "adlar": [], "bitis": None, "caParmakIzi": None, "adKisiti": None,
+                "amacKisiti": None}
     from cryptography import x509
 
+    ca_sertifika = x509.load_pem_x509_certificate(CA_SERTIFIKA.read_bytes())
     try:
-        x509.load_pem_x509_certificate(CA_SERTIFIKA.read_bytes()).extensions.get_extension_for_class(
-            x509.NameConstraints)
+        ca_sertifika.extensions.get_extension_for_class(x509.NameConstraints)
         ad_kisiti = True
     except x509.ExtensionNotFound:
         ad_kisiti = False
@@ -206,7 +239,24 @@ def durum() -> dict:
         "bitis": bitis.date().isoformat(),
         "caParmakIzi": parmak_izi(CA_SERTIFIKA.read_bytes()),
         "adKisiti": ad_kisiti,
+        "amacKisiti": amac_kisiti(ca_sertifika),
     }
+
+
+def amac_kisiti(ca_sertifika) -> bool:
+    """CA yalniz HTTPS sunucusu icin mi sertifika verebilir (G-1)? Uc kosul:
+    EKU yalniz serverAuth, ad kisitinda dizin adi ve e-posta turu var."""
+    from cryptography import x509
+    from cryptography.x509.oid import ExtendedKeyUsageOID
+
+    try:
+        eku = ca_sertifika.extensions.get_extension_for_class(x509.ExtendedKeyUsage).value
+        kisit = ca_sertifika.extensions.get_extension_for_class(x509.NameConstraints).value
+    except x509.ExtensionNotFound:
+        return False
+    turler = {type(a) for a in (kisit.permitted_subtrees or [])}
+    return (list(eku) == [ExtendedKeyUsageOID.SERVER_AUTH]
+            and x509.DirectoryName in turler and x509.RFC822Name in turler)
 
 
 def uvicorn_ayarlari() -> Optional[dict]:

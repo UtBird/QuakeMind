@@ -61,7 +61,11 @@ def _uydu_modeli() -> dict:
         return _kalem("Uydu hasar modeli", "eksik", f"Künye okunamadı: {e}", "modeller/uydu/ altına künye ekleyin")
     if yol.exists():
         return _kalem("Uydu hasar modeli", "var", f"{ad} ({yol.stat().st_size // (1 << 20)} MB)")
-    return _kalem("Uydu hasar modeli", "eksik", f"{ad} ağırlığı diskte yok", HAZIRLA)
+    # S-5: Internetsiz kipte uydu analizi zaten kapali (goruntu internetten
+    # gelir); model yalniz onbellekteki goruntuyle tatbikat icin gerekir.
+    # Yoklugu internetsiz calismayi durdurmaz: "uyari".
+    return _kalem("Uydu hasar modeli", "uyari",
+                  f"{ad} ağırlığı diskte yok (internetsiz kipte yalnız tatbikat için gerekir)", HAZIRLA)
 
 
 def _kamera_modelleri() -> dict:
@@ -175,22 +179,89 @@ def _tls() -> dict:
     import yerel_tls
 
     d = yerel_tls.durum()
-    if d["hazir"] and d.get("adKisiti") is False:
+    yenile = "python araclar_yerel_sertifika.py --yeni-ca --otomatik (QR yeniden okutulur)"
+    if d["hazir"] and (d.get("adKisiti") is False or d.get("amacKisiti") is False):
         return _kalem("Yerel HTTPS sertifikası", "uyari",
-                      "CA ad kısıtsız (eski sürüm): kurulduğu bilgisayarda her site için sertifika imzalayabilir",
-                      "python araclar_yerel_sertifika.py --yeni-ca --ip <laptop IP> (QR yeniden okutulur)")
+                      "CA eski sürüm (ad ya da kullanım amacı kısıtı yok): kurulduğu bilgisayarda başka "
+                      "siteler, program ya da e-posta için sertifika imzalayabilir", yenile)
     if d["hazir"]:
+        import yerel_ag
+
+        disarida = [ip for ip in yerel_ag.yerel_ipler() if ip not in d["adlar"]]
+        if disarida:
+            # S-1: etkin nokta IP'si sertifikada yoksa telefon baglanamaz.
+            return _kalem("Yerel HTTPS sertifikası", "uyari",
+                          f"Bu makinenin şu IP'leri sertifikada yok: {', '.join(disarida)}",
+                          "python araclar_yerel_sertifika.py --otomatik (CA korunur)")
         return _kalem("Yerel HTTPS sertifikası", "var",
                       f"Adresler: {', '.join(d['adlar'])}; bitiş {d['bitis']}")
     return _kalem("Yerel HTTPS sertifikası", "uyari", "Yok: telefonlar yalnız HTTP ile (debug) bağlanır",
-                  "python araclar_yerel_sertifika.py --ip <laptop IP>")
+                  "python araclar_yerel_sertifika.py --otomatik")
+
+
+def _p2p() -> dict:
+    """P2P alici ve duyuru anahtarlari (p2p_anahtar.py). Yoksa P2P ile gelen
+    zarflar acilamaz (saklanir) ve duyuru imzalanamaz."""
+    import p2p_anahtar
+
+    d = p2p_anahtar.durum()
+    if d["alici"] and d["duyuru"]:
+        return _kalem("P2P anahtarları", "var", f"alıcı {d['alici'][-1]}, duyuru {d['duyuru'][-1]}")
+    eksik = [t for t in ("alici", "duyuru") if not d[t]]
+    return _kalem("P2P anahtarları", "uyari",
+                  f"Yok: {', '.join(eksik)}. Telefonlar arası gelen zarflar açılamaz, duyuru imzalanamaz",
+                  "Merkezden: python araclar_p2p_anahtar.py disari <dosya>; burada: "
+                  "python araclar_p2p_anahtar.py ice <dosya> (ilk kurulumda: uret)")
+
+
+def _hesaplar() -> dict:
+    """S-13, O-3: hesaplar laptopun veritabanindadir; telefonun canli sunucudaki
+    hesabi burada yoktur. Koordinasyon ve saha hesaplari ONCEDEN acilmali;
+    afetzede misafir girer ya da kendi hesabini acar."""
+    from depo import aktif_depo
+
+    n = aktif_depo().etkin_rol_sayilari()
+    koord = n.get("koordinator", 0) + n.get("yonetici", 0)
+    saha = n.get("saha", 0)
+    ayrinti = f"koordinasyon {koord}, saha {saha}, afetzede {n.get('afetzede', 0)}"
+    komut = 'python araclar_kullanici.py ekle <eposta> "Ad Soyad" koordinator  (saha icin: saha)'
+    if koord == 0:
+        return _kalem("Hesaplar", "eksik", f"Konsola girecek koordinatör/yönetici hesabı yok ({ayrinti})",
+                      'python araclar_kullanici.py ilk-yonetici <eposta> "Ad Soyad"')
+    if saha == 0:
+        return _kalem("Hesaplar", "uyari", f"Saha ekibi hesabı yok; ekip ekranına girilemez ({ayrinti})", komut)
+    return _kalem("Hesaplar", "var", ayrinti + ". Hesaplar bu laptopa özeldir; canlı sunucudaki şifreler geçmez")
+
+
+SAAT_TOLERANS_SN = 120
+
+
+def _saat() -> dict:
+    """O-5: internetsiz NTP yok. Laptop saati geri kaymissa yeni kayitlar
+    eskilerin oncesine duser, SOS sirasi ve P2P gecikme olcumu bozulur.
+    Sunucu dogru saati bilemez; yalniz kesin yanlisi yakalar: saat, veritabanindaki
+    en yeni kayittan gerideyse. Telefon ve konsol saatiyle karsilastirma konsolda."""
+    simdi = time.time()
+    from depo import aktif_depo
+
+    en_yeni = aktif_depo().en_yeni_kayit_zamani()
+    yerel = time.strftime("%d.%m.%Y %H:%M", time.localtime(simdi))
+    if en_yeni and en_yeni - simdi > SAAT_TOLERANS_SN:
+        ileri = time.strftime("%d.%m.%Y %H:%M", time.localtime(en_yeni))
+        return _kalem("Saat", "eksik",
+                      f"Laptop saati geride: şimdi {yerel}, ama en yeni kayıt {ileri} tarihli",
+                      "Laptopun tarih ve saatini elle düzeltin (telefonun saatine bakarak), sonra sunucuyu "
+                      "yeniden başlatın")
+    return _kalem("Saat", "var",
+                  f"Laptop saati {yerel}. İnternetsiz saat eşitlenmez; telefonların saatiyle karşılaştırın "
+                  "(konsol, tarayıcının saati 2 dakikadan fazla farklıysa uyarır)")
 
 
 def denetle() -> list[dict]:
     """Butun kalemler. Bir kalemin denetimi hata verirse "uyari" olarak doner."""
     kalemler: list[dict] = []
     for f in (_uydu_modeli, _kamera_modelleri, _metin_modeli, _risk, _altlik, _yol_verisi,
-              _adres_dizini, _toplanma, _goruntu_onbellegi, _konsol, _tls):
+              _adres_dizini, _toplanma, _goruntu_onbellegi, _konsol, _tls, _p2p, _saat, _hesaplar):
         try:
             sonuc = f()
         except Exception as e:  # noqa: BLE001 -- denetim hic cokmemeli

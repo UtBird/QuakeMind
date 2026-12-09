@@ -1,5 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { apiGet, apiPost } from '@/veri/istemci'
+import { useOturum } from '@/kimlik/oturum'
+import { sosGonder } from './sosKuyrugu'
 import type { Ihtiyac, SosCagrisi } from '@/veri/sorgular'
 import type { AltlikKaynagi } from '@/veri/altlik'
 import type { FotografModeli, Ihbar, IhbarTuru, MetinAnalizi, Tespit } from '@/veri/ihbar'
@@ -39,10 +41,12 @@ export type CagriIstegi = {
   durumSecildi?: boolean
 }
 
+/** SOS gönderir; gidemezse kuyruğa alır (sosKuyrugu.ts) ve `kuyrukta` döner. */
 export function useCagriGonder() {
   const qc = useQueryClient()
+  const { oturum } = useOturum()
   return useMutation({
-    mutationFn: (govde: CagriIstegi) => apiPost<SosCagrisi>('/api/sos', govde),
+    mutationFn: (govde: CagriIstegi) => sosGonder(govde, oturum?.kullaniciId ?? 'oturumsuz'),
     // Hata olsa da liste tazelenir: yanıt yolda kaybolduysa çağrı sunucuda
     // açılmış olabilir, afetzede onu listede görür ve ikinci kez göndermez.
     onSettled: () => qc.invalidateQueries({ queryKey: ['sos'] }),

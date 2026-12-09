@@ -374,9 +374,11 @@ uygulanır: Hugging Face istemcisi ve analiz işçileri ağa çıkmaz, yol maske
 kopyasından, eksik altlık indirilmez. Yalnız dış serviste çalışan uçlar (uydu analizi, Wayback,
 OAM araması, OSRM yedek rotası, deprem kataloğu tazeleme) beklemeden 503 ve nedenini döner;
 eskiden internet yokken 10–20 sn zaman aşımını bekliyorlardı. Kip merkezle eşitlemeyi kapatmaz.
-Ağ koruması: kip açıkken `socket.getaddrinfo` sarılır; yerel olmayan ad ya da genel IP API
-sürecinde ve analiz/metin işçilerinde anında reddedilir ve sayılır (unutulmuş bir dış çağrı da
-dışarı gitmez). Merkezin adresi (`QUAKEMIND_MERKEZ_URL`) ve `QUAKEMIND_INTERNETSIZ_IZINLI`
+Ağ koruması: kip açıkken `socket.getaddrinfo`, `gethostbyname` ve soketin `connect`'i sarılır
+(G-6); yerel olmayan ad ya da genel IP API sürecinde ve analiz/metin işçilerinde anında
+reddedilir ve sayılır (unutulmuş bir dış çağrı da dışarı gitmez; sayaç süreç başına dosyada,
+hazırlık ekranı toplamı gösterir). Windows'ta asyncio Proactor yolu kapsanmaz; güvenlik duvarı
+değildir. Merkezin adresi (`QUAKEMIND_MERKEZ_URL`) ve `QUAKEMIND_INTERNETSIZ_IZINLI`
 muaftır. 503 yanıtlarında `X-QuakeMind-Internetsiz: 1` başlığı var.
 
 **Özellik matrisi.** `GET /api/internetsiz` (giriş yapmış her kullanıcı). Elle yazılmış tablo
@@ -411,6 +413,10 @@ kipi, yerel HTTPS'i ve konsol sunumunu birlikte açar:
   sunucu sertifikası, `QUAKEMIND_TLS=1` ile 8443. Anahtarlar `veri/tls/`, depoya girmez. CA ad
   kısıtı taşır (yerel adlar ve özel IP aralıkları, kritik uzantı); kısıt dışı ad için sunucu
   sertifikası üretilmez, istemci de kısıtı zincir doğrulamasında uygular (testte gerçek TLS ile).
+  9 Aralık'tan beri amaç kısıtı da var: EKU yalnız `serverAuth`, konu adı `O=QuakeMind yerel`,
+  e-posta `quakemind.invalid` (kod imzalama ve e-posta sertifikası zincirde reddedilir, OpenSSL ile
+  ölçüldü). Sertifika makinenin bütün yerel IP'lerini (`yerel_ag.py`, etkin nokta önce) ve kendi
+  `.local` adını taşır.
 - Konsol aynı kökenden (`konsol_sunucusu.py`, `QUAKEMIND_KONSOL=1`): `konsol/dist` API ile aynı
   adresten; ayrı web sunucusu ve CORS gerekmez.
 - `GET /api/baglanti` (koordinasyon): laptopun yerel adresleri ve CA parmak izi; konsol bunu
@@ -446,6 +452,27 @@ saha sunucusu (düğüm)                              merkez
 - Ölçüm `[Ö]` (`benchmark/esitleme_yazma_olcumu.py`, i5-12450H, disk, 3×2000 yazma): SOS yazması
   ortanca 0,04–0,05 ms → düğüm rolünde 0,07–0,08 ms; %95 0,10–0,13 → 0,17–0,21 ms. J-158'in
   20 ms yazma bütçesinin çok altında.
-- Yapılmadı: merkezde düğümler arası tekilleştirme, merkez konsolunda gelen kayıtların ekranı,
-  sahada değiştirilen merkez kapanmasının geri bildirimi (J-195).
+- Merkezin reddettiği kayıt kaybolmaz: `degisim_gunlugu.reddedildi` + neden, durumda görünür,
+  `POST /api/esitleme/reddedilenleri-yeniden-dene` ile yeniden sıraya girer. İnternetteki merkez
+  için HTTPS zorunlu. İlk açılışta eski kayıtlar `QUAKEMIND_ESITLEME_ESKI_KAYITLAR=gonderme` ile
+  gönderilmeyebilir (prova laptopu).
+- Konsol: **Telefon bağlantısı › Merkez eşitlemesi** düğümde bekleyen/reddedileni, merkezde
+  düğüm başına gelenleri ve sahadan gelen SOS'ları gösterir.
+- Aynı P2P zarfı iki sahadan gelirse merkezde `gelen_kayitlar.p2p_mid` ile bağlanır.
+- Yapılmadı: P2P dışı aynı olayın düğümler arası tekilleştirmesi, sahada değiştirilen merkez
+  kapanmasının geri bildirimi (J-195).
+
+**P2P (telefondan telefona), sunucu tarafı** (`uclar/p2p.py`, `p2p_zarf.py`, `p2p_anahtar.py`,
+`depo/p2p_tablolari.py`; sözleşme `mobile/docs/P2P_SOZLESMESI.md`). Telefon SOS'u ya da ihbarı
+imzalı (P-256 ECDSA) ve şifreli (ECIES: ECDH + HKDF + AES-256-GCM) bir zarfa koyar; aracı telefonlar
+içeriği okuyamaz, değiştiremez. Laptopa ulaşan aracı `POST /api/p2p/aktar` ile teslim eder.
+Sunucu: imzayı doğrular, zarf kimliğiyle (`mid` = cihaz anahtarı kimliği + sıra) araçlar arası
+tekilleştirir, açar, olağan SOS/ihbar yolundan (`sozlesme.sos_kaydet`) kaydeder; atlama, gecikme ve
+cihazın bir hesaba bağlı olup olmadığı `ek.p2p`'ye yazılır. Alıcı anahtarı yoksa zarf şifreli
+saklanır. Aşağı yönde: konsol bildirimi imzalı duyuru olur (`GET /api/p2p/duyurular`). Ölçüm
+`[Ö]` (bu laptop, TestClient): aktarım isteği (≤50 zarf) p50 30–47 ms; benzetimde 545 kopya 50
+kayda indi. Telefon tarafı yapılmadı (Android).
+
+**İşletim araçları.** `araclar_yedek.py` (çalışırken tutarlı SQLite yedeği, `quick_check`,
+döndürme, geri yükleme); hazırlık denetimi saat (O-5) ve hesapları (S-13) da denetler.
 
