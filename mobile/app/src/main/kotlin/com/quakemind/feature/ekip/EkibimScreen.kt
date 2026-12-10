@@ -2,6 +2,8 @@ package com.quakemind.feature.ekip
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -184,8 +186,52 @@ private fun GorevKarti(
         }
         val lat = g.hedef?.lat
         val lon = g.hedef?.lon
-        if (lat != null && lon != null) {
-            TextButton(onClick = { onShowOnMap(lat, lon) }) { Text("Olay yerini haritada gör") }
+        // J-202: web gibi göreve giden rota (sunucu kapanmalardan kaçınarak hesaplar).
+        if (g.kapanmadanGecer > 0) {
+            Text(
+                "Başka yol olmadığı için rota bilinen ${g.kapanmadanGecer} kapanmadan geçiyor.",
+                fontSize = 12.sp, color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.SemiBold,
+            )
+        }
+        var showRoute by rememberSaveable(g.gorev.id) { mutableStateOf(false) }
+        Row {
+            if (g.rota.size >= 2) {
+                TextButton(onClick = { showRoute = !showRoute }) {
+                    Text(if (showRoute) "Haritayı gizle" else "Rotayı haritada göster")
+                }
+            }
+            if (lat != null && lon != null) {
+                TextButton(onClick = { onShowOnMap(lat, lon) }) { Text("Olay yerini haritada gör") }
+            }
+        }
+        if (showRoute && g.rota.size >= 2) {
+            val hedef = if (lat != null && lon != null) com.quakemind.core.model.GeoPoint(lat, lon) else g.rota.last()
+            val ekip = g.gorev.ekipKonumu?.let { com.quakemind.core.model.GeoPoint(it.lat, it.lon) }
+            val camera = de.afarber.openmapview.compose.rememberCameraPositionState {
+                position = de.afarber.openmapview.CameraPosition(de.afarber.openmapview.LatLng(39.0, 35.0), 6f)
+            }
+            // Rota tümüyle görünsün: kutunun ortası, yakınlaştırma rotanın en uzun kenarına göre.
+            androidx.compose.runtime.LaunchedEffect(g.rota) {
+                val enlem = g.rota.map { it.latitude }
+                val boylam = g.rota.map { it.longitude }
+                val kenar = maxOf(enlem.max() - enlem.min(), boylam.max() - boylam.min()).coerceAtLeast(0.002)
+                val zoom = (kotlin.math.ln(360.0 / kenar) / kotlin.math.ln(2.0) - 0.5).toFloat().coerceIn(10f, 17f)
+                camera.position = de.afarber.openmapview.CameraPosition(
+                    de.afarber.openmapview.LatLng((enlem.max() + enlem.min()) / 2, (boylam.max() + boylam.min()) / 2), zoom,
+                )
+            }
+            Box(Modifier.fillMaxWidth().height(260.dp)) {
+                com.quakemind.feature.map.OsmMapPanel(
+                    earthquakes = emptyList(),
+                    mapPoints = emptyList(),
+                    location = ekip,
+                    cameraPositionState = camera,
+                    modifier = Modifier.fillMaxSize(),
+                    rota = g.rota,
+                    focus = hedef,
+                )
+            }
+            Text("Mavi çizgi rota, nokta ekibin son konumu, işaret olay yeri.", fontSize = 11.sp, color = Zinc600)
         }
         if (sonraki != null) {
             if (sonraki.first == "tamamlandi") {

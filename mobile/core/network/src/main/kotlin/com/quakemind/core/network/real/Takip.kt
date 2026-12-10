@@ -48,7 +48,15 @@ data class OlayAyrintisi(
     val mahalle: String?,
 )
 
-data class EkipGorevi(val gorev: Gorev, val hedef: HedefOzeti?, val olay: OlayAyrintisi?)
+data class EkipGorevi(
+    val gorev: Gorev,
+    val hedef: HedefOzeti?,
+    val olay: OlayAyrintisi?,
+    /** Ekipten olaya araç rotası, kapanmalardan kaçınarak sunucuda hesaplanır (J-162, J-202); `[lon, lat]`. */
+    val rota: List<com.quakemind.core.model.GeoPoint> = emptyList(),
+    /** Başka yol olmadığı için rotanın geçtiği bilinen kapanma sayısı. */
+    val kapanmadanGecer: Int = 0,
+)
 
 data class EkipBilgisi(
     val id: String,
@@ -170,6 +178,13 @@ fun ekipGoreviOku(o: JsonObject): EkipGorevi {
     val h = o["hedef"].nesne()
     val olay = o["olay"].nesne()
     return EkipGorevi(
+        rota = (o["rota"] as? kotlinx.serialization.json.JsonArray)?.mapNotNull { n ->
+            val c = n as? kotlinx.serialization.json.JsonArray ?: return@mapNotNull null
+            val lon = c.getOrNull(0).sayi() ?: return@mapNotNull null
+            val lat = c.getOrNull(1).sayi() ?: return@mapNotNull null
+            com.quakemind.core.model.GeoPoint(lat, lon)
+        }.orEmpty(),
+        kapanmadanGecer = o["yol"].nesne()?.get("kapanmadanGecer").sayi()?.toInt() ?: 0,
         gorev = gorevOku(o),
         hedef = h?.let {
             HedefOzeti(

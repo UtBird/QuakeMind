@@ -190,6 +190,10 @@ konsolda **Profil › Telefon bağlantısı › İnternetsiz hazırlık** bölü
 
 1. Laptopta erişim noktasını açın (Windows: Mobil etkin nokta, genelde `192.168.137.1`;
    Linux/NetworkManager: `10.42.0.1`). Laptopun interneti kesik olabilir.
+   - ⚠ **Windows Mobil etkin nokta kaynak bağlantı olmadan kapanıyor** (10 Aralık 2026, A55 ile
+     denendi `[Ö]`): laptop ev Wi-Fi'ından ayrılınca etkin nokta aynı saniyede durdu. İnternetsiz
+     gösterimde ayrı bir modem (interneti olmayan) ya da bir telefonun etkin noktası kullanın; laptop
+     ve telefonlar ona bağlanır. Etkin nokta açıkken telefon QR'ı ilk denemede bağlandı.
 2. `./start.sh --internetsiz` (eski adı `--cevrimdisi` de çalışır)
    - Sunucu `https://<laptop IP>:8443` adresinde açılır, dışarı çıkmaz.
    - Konsolu da kendisi verir: aynı adres.

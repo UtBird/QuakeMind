@@ -4537,3 +4537,38 @@ Uygulama açılışta her zaman giriş ekranına gidiyor (`AppNavHost` `SplashRo
 **Yapılan `[K]`.** `SplashRoute` artık seçili sunucunun kayıtlı oturumuna bakar: oturum varsa ana ekrana, yoksa girişe (`AppNavHost` `isSignedIn`, `SessionGateViewModel.signedInNow`). Oturum sonradan düşerse (yenileme 401 → oturum silinir) `App.kt` giriş ekranına götürür; giriş, sunucu seçimi, açılış ve tanıtım ekranları bunun dışında. Profil'e "Çıkış yap" eklendi (misafirde "Misafir oturumunu kapat"): `POST /api/oturum/cikis`, sunucuya ulaşılamasa da telefondaki oturum silinir.
 
 **Doğrulama `[Ö]`.** Emülatörde, internetsiz HTTPS laptop sunucusuna karşı: uygulama yeniden kurulup açılınca giriş istemeden ana ekrana geldi; sunucu bu arada yeniden başlatıldığı için erişim jetonu geçersizdi, sunucu günlüğünde 401 → `POST /api/oturum/yenile` 200 → istekler 200. "Çıkış yap" giriş ekranına götürdü, sunucu günlüğünde `/api/oturum/cikis` 200. Ölçülmedi: gerçek telefon, uçak kipinde açılış (oturum var, sunucu yok → ana ekran ve SOS kuyruğu beklenir).
+
+---
+
+## J-196 🟠 Android uygulaması sahadaki yerel sunucuyu bulamıyor: adres derleme anında sabit
+**Durum:** KAPALI (10 Aralık 2026) · **Bulundu:** 28 Kasım 2026 · **Kimde:** Deha (mobil) · **İlgili:** OPTIMIZASYON madde 37
+
+`mobile/core/network/build.gradle.kts` sunucu adresini `BuildConfig.API_BASE_URL` olarak derlemeye gömüyor (varsayılan bulut adresi). Sahada (hotspot, `10.42.0.1`) çalışmak için ayrı derleme gerekiyor. Öneri: uygulama içinde sunucu adresi seçimi ya da mDNS/NSD ile keşif (`_quakemind._tcp`). Debug derlemesi `-PquakemindDebugApiBaseUrl=http://10.42.0.1:8000/` ile yapılabiliyor (http'ye izin veriyor). Bu makinede Gradle'ın 3 GB bellek ayarı arka uçla birlikte RAM'i aşıyor; derlenmedi.
+
+**Sunucu tarafı hazır (29 Kasım 2026, 25 Kasım'daki `feat/cevrimdisi-calisma` işi bu dala katıldı) `[K]`:**
+- Yerel HTTPS: `yerel_tls.py`, `araclar_yerel_sertifika.py` (projeye özel CA + sunucu sertifikası; `veri/tls/` depoya girmez), `QUAKEMIND_TLS=1` ile 8443. Gerçek TLS el sıkışması testte. CA ad kısıtı taşır (29 Kasım): yalnız yerel adlar ve özel IP'ler; kısıtsız CA'yı güvenilir kök olarak kuran bilgisayarda, anahtar sızarsa her site taklit edilebilirdi. Testte, CA anahtarıyla `example.com` için imzalanan sertifika gerçek TLS bağlantısında reddedildi `[Ö]`.
+- Konsol aynı kökenden: `konsol_sunucusu.py` (`QUAKEMIND_KONSOL=1`); `./start.sh --internetsiz` hepsini birlikte açar, laptopun IP'si sertifikada yoksa sunucu sertifikasını yeniler (CA korunur).
+- `GET /api/baglanti` ve konsolda **Profil › Telefon bağlantısı**: QR (adresler + CA parmak izi, parola/jeton yok), hazırlık listesi (`GET /api/internetsiz/hazirlik`, `araclar_internetsiz_hazirla.py`); üst çubukta "İnternetsiz" rozeti.
+- Ağ koruması (`internetsiz.py`): kip açıkken dış adres çözümlemesi API sürecinde ve analiz/metin işçilerinde reddedilir ve sayılır; merkez adresi (`QUAKEMIND_MERKEZ_URL`) muaf. 503 yanıtlarında `X-QuakeMind-Internetsiz: 1`.
+- `POST /api/sos` `Idempotency-Key` (kuyruktan tekrar yeni çağrı açmaz, çağrı kapandıktan sonra da; hız sınırına sayılmaz; farklı gövde 409) ve il paketi uçları `GET /api/il-paketi/...`.
+- Testler: `backend/tests/test_internetsiz_gosterim.py` (43). 29 Kasım, bu makinede (Windows, yeni venv, en güncel paketler) bütün backend testleri dosya dosya 234/234 geçti `[Ö]`. Aynı gün `--internetsiz` düzeninde (geçici sertifika ve veritabanı) sunucu açıldı: HTTPS 8443 yerel CA ile doğrulandı, sistem CA'larıyla reddedildi; konsol aynı adresten; yetkisiz uçlar 401; dış adrese çıkma denemesi 0; metin modeli 67 sn'de ısındı `[Ö]`. Gerçek telefonla denenmedi.
+- Sözleşme: `mobile/docs/BACKEND_INTEGRATION.md` "Yerel sunucu".
+
+**Kalan (Android):** QR okuyup yerel sunucuyu seçme ve yalnız o adresler için yerel CA'ya güvenme (G-16), istekleri sunucunun Wi-Fi ağına bağlama (G-19), verilerin Room'a taşınması (G-21), il paketinin cihazda saklanması (G-22), SOS kuyruğu ve SMS yedeği (G-23). Sonra gerçek telefonla S1 protokolü (`DEMO_CALISTIRMA.md` §8.4).
+
+**Kapanış (10 Aralık 2026) `[Ö]`:** Android tarafı J-200 Faz 2'de yapıldı (QR ile sunucu seçme, yalnız o adreslere yerel CA, Wi-Fi ağına bağlama, Room, il paketi, SOS kuyruğu). Samsung A55 (Android 17) ile önce ev modemi Wi-Fi'ında, sonra laptopun Windows etkin noktasında (192.168.137.1) QR okundu, ilk denemede bağlandı. Android 17'nin yerel ağ izni (`ACCESS_LOCAL_NETWORK`) eksikti, eklendi. Bulgu: Windows etkin noktası laptopun kaynak bağlantısı kesilince kapanıyor; gösterimde ayrı modem kullanılmalı (`DEMO_CALISTIRMA.md` §8.2). Ayrıntı `MOBIL_DEVIR_BELGESI.md` §5a, J-200.
+
+---
+
+## J-202 🟢 Mobilde düdük ve saha ekibi rota çizgisi yoktu (web'de var); eklendi
+**Durum:** KAPALI (10 Aralık 2026, gece) · **Bulundu:** 10 Aralık 2026 (web–mobil karşılaştırması, gerçek telefon testinden sonra) · **Kimde:** — · **İlgili:** J-50 (web düdüğü), J-200, G-14
+
+Web'de SOS kartında düdük var (`konsol/src/afetzede/duduk.ts`, J-50): enkaz altındaki kişinin cihazı üç kısa sesi (3150 Hz) 2,5 sn arayla çalar, ekip sesi duyar; sunucuya bir şey gitmez. Android'de yok (G-14'te README'ye "Android'de düdük ve flaşör yok" diye yazıldı ama madde açılmamıştı). Enkaz altında web'den çok telefon kullanılacağı için bu, mobilde web'den eksik kalan tek afetzede işlevi.
+
+Web ile mobil karşılaştırmasının geri kalanı (10 Aralık) `[K]`: afetzede akışları (SOS + mahalle yedeği, yazılı/fotoğraf/ihtiyaç ihbarı, Bildirimlerim ve gelen ekip, duyurular, tehlike katmanı, tahliye rotası, giriş/kayıt/şifre) iki tarafta da var. Saha ekibi ekranında web, göreve giden rotayı haritada çiziyor; mobil "Olay yerini haritada gör" ile yeri ve yol mesafesini veriyor, rota çizgisi yok (küçük). Koordinasyon konsolu (SOS kuyruğu, sevk, ekipler, hasar, yol, risk, tatbikat, kullanıcılar, işlem kaydı, eşitleme, telefon QR'ı) yalnız web'de; tasarım gereği.
+
+**Yapılan (10 Aralık 2026, gece) `[K]` `[Ö]`:** SOS ekranında 112 kartının altında "Düdük" kartı; SOS gönderilmeden ve internetsiz çalışır. Ses web ile aynı (3150 Hz kare dalga, üç × 0,30 sn, 0,45 sn arayla, 2,5 sn döngü; `feature/duduk/DudukSesi.kt`, 4 birim testi). `DudukServisi` ön plan hizmeti (`mediaPlayback`), `AudioTrack` döngüde, alarm kanalı; başlarken alarm sesini en yükseğe alır, durunca yalnız kullanıcı değiştirmediyse eski düzeye döndürür `[T]`. Bildirimde "Durdur"; bildirim izni ilk basışta istenir, verilmese de çalar. Süre sınırı yok. Samsung A55'te `[Ö]`: ses çıktı (`USAGE_ALARM`, started), alarm sesi 10 → 15, ekran ~30 sn kapalıyken kesilmedi, bildirimden durdurma sesi kesti, hizmeti ve bildirimi kaldırdı, sesi eski düzeye aldı. İlk denemede iki hata bulunup düzeltildi: sesi geri alırken kullanıcının çalarken kıstığı düzeyi eziyordu; bildirim izni istenmediği için "Durdur" bildirimi görünmüyordu.
+
+**Rota çizgisi (10 Aralık 2026, gece) `[K]` `[Ö]`:** sunucu `/api/ekibim` yanıtında rotayı zaten gönderiyordu (`gorev_bicim.py`, `[lon, lat]`), mobil okumuyordu. `ekipGoreviOku` artık `rota` ve `kapanmadanGecer`'i okuyor (`Takip.kt`, birim testi `TakipTest`); Ekibim kartında "Rotayı haritada göster" haritayı açıyor: mavi çizgi rota, nokta ekibin son konumu, işaret olay yeri; harita rotanın tamamına oturuyor. Rota bilinen kapanmadan geçiyorsa web gibi uyarı yazıyor. A55'te 71 noktalı 3,6 km rota çizildi.
+
+**Ölçülmedi:** düdüğün pil tüketimi ve kaç metreden duyulduğu.

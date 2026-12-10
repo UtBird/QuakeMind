@@ -46,6 +46,19 @@ class TakipTest {
     }
 
     @Test
+    fun ekip_gorevi_rotayi_lon_lat_sirasiyla_okur() {
+        // J-202: sunucu rotayı [lon, lat] gönderir; GeoPoint(lat, lon) olmalı.
+        val g = ekipGoreviOku(json(yoldaGorev.trim().removeSuffix("}") + ""","yol":{"mesafeM":2300,"sureDk":6,"kapanmadanGecer":2}}"""))
+        assertEquals(2, g.rota.size)
+        assertEquals(37.36, g.rota[0].latitude, 1e-9)
+        assertEquals(37.05, g.rota[0].longitude, 1e-9)
+        assertEquals(2, g.kapanmadanGecer)
+        val bos = ekipGoreviOku(json("""{"id":"g2","durum":"atandi","ekip":{"id":"e1"}}"""))
+        assertTrue(bos.rota.isEmpty())
+        assertEquals(0, bos.kapanmadanGecer)
+    }
+
+    @Test
     fun sos_bildirimi_gorevle_ve_guncellemeyle() {
         val b = sosBildirimi(json("""
             {"id":"s1","lon":37.06,"lat":37.38,"oncelik":"kritik","durum":"atandi","zaman":900,

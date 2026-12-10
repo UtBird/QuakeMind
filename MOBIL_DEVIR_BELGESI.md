@@ -81,7 +81,7 @@ Emülatörde neyin denendiği ve sonuçları: EKSIKLER J-200 (her fazın "Emüla
 **Düzen.** Laptop HUAWEI RLEF-XX, i7-12700H, 16 GB RAM (test sırasında boş bellek ~1 GB);
 sunucu internetsiz kipte, HTTPS 8443, ayrı deneme veritabanı ve deneme sertifikası. Telefon
 Samsung SM-A556E (A55 5G), Android 17 (SDK 37), mobil veri kapalı. **Laptop ile telefon ev
-modeminin Wi-Fi'ındaydı, laptopun erişim noktası değil**; erişim noktalı S1 ayrıca denenmeli.
+modeminin Wi-Fi'ındaydı**; laptopun erişim noktası aynı gece ayrıca denendi (tablonun son satırları).
 Bütün test kayıtları "TEST … gercek degil" notlu, deneme veritabanında.
 
 | Akış | Sonuç |
@@ -92,11 +92,17 @@ Bütün test kayıtları "TEST … gercek degil" notlu, deneme veritabanında.
 | Koordinatör ekip atar → Bildirimlerim | ✅ `[Ö]` ≤7,2 sn, yenilemeden (SSE); "Ekip yolda" ve ekip konumu da geldi |
 | Yazılı ihbar | ✅ ≤5,5 sn; metin modeli kapalı olduğundan incelemesiz gitti (beklenen) |
 | İhtiyaç talebi | ✅ ≤5,6 sn; ihtiyaçlar, kişi sayısı, GPS doğruluğu kayıtta |
-| Fotoğraf ihbarı | ⏸ denenmedi: analiz işçisi kapalıydı, laptopta model yükleyecek bellek yoktu |
+| Fotoğraf ihbarı | ✅ ilk turda bellek yetmedi; ikinci turda (aşağıda) çalıştı |
 | Harita, çevrimdışı altlık | ✅ `[Ö]` sekme açılışından 1,5 sn sonra zemin tam; 3 kademe yakınlaştırmada sokak karoları <2,5 sn |
 | Tahliye rotası | ✅ Gaziantep'te (elle başlangıç) 255 m yürüme yolu ≤3,6 sn; yol verisi olmayan ilde "yol ağı üretilmedi" (doğru) |
 | S2 uçak kipi | ✅ `[Ö]` SOS güncellemesi telefonda kuyruğa girdi, sunucuya gitmedi; uçak kipi kapanınca Wi-Fi IP'yi 15,5 sn'de aldı, SOS **IP'den 0,8 sn sonra** sunucudaydı; yeni kayıt açılmadı, açık çağrı güncellendi |
 | P2P, tek telefon | ✅ cihaz anahtarı sunucuya kaydedildi; Bluetooth açıkken Nearby tarama ve duyuruyu başlattı. Taşıma iki telefon ister |
+| **İkinci tur (aynı gece)** | |
+| Laptopun erişim noktası (S1) | ✅ Windows Mobil etkin nokta (192.168.137.1), sertifika yeni adresle yenilendi, QR ilk denemede bağlandı. ⚠ Windows etkin noktası laptopun kaynak bağlantısı kesilince **kendiliğinden kapanıyor**; internetsiz gösterimde ayrı modem kullanın (`DEMO_CALISTIRMA.md` §8.2) |
+| Saha ekibi hesabı | ✅ `[Ö]` Ekibim görevi gösterdi; Yola çıktık ≤4,4 sn; konum paylaşımı anahtarı açılınca konum 0,4 sn'de sunucuda; Vardık; İşimiz bitti + not → görev tamamlandı, SOS kendiliğinden kapandı |
+| Metin modeli | ✅ `[Ö]` "Metni incelet" ≤3,2 sn: Enkaz Bildirimi (0,958), Kritik, metinden yer (Karagöz Mah., Gaziantep) ve kişi sayısı forma yazıldı; sunucuda hasar noktası açıldı |
+| Fotoğraf ihbarı | ✅ makaledeki çatlak fotoğrafı, "İkisi" (çatlak + yapı hasarı): 4 çatlak (%84, %80, %28, %26), skor 50/100; ihbar sunucuda, hasar noktası açıldı. Süre ölçülmedi (modelin ilk yüklemesinde laptopun belleği bitti). Test fotoğrafı telefondan silindi |
+| Saha ekibi rota çizgisi | ✅ yeni (J-202): Ekibim'de "Rotayı haritada göster", 3,6 km rota çizildi |
 
 **Gerçek telefonun çıkardığı hatalar (üçü düzeltildi, emülatörde görünmüyordu):**
 
@@ -125,14 +131,19 @@ QR adres listesinde WSL sanal ağı ilk sırada (3 sn kayıp).
 **Web ile karşılaştırma** (EKSIKLER J-202): afetzede akışlarının hepsi mobilde de var. Tek
 eksik olan **düdük** aynı gece eklendi: SOS ekranında, internetsiz, ekran kapalıyken de çalan
 ön plan hizmeti, bildirimden durdurma; A55'te sesli denendi (ayrıntı J-202). Saha ekibi
-ekranında web göreve giden rotayı çiziyor, mobil yalnız yeri ve yol mesafesini veriyor.
-Koordinasyon konsolu yalnız web'de, tasarım gereği.
+ekranındaki rota çizgisi de ikinci turda eklendi: sunucu rotayı `/api/ekibim`'de zaten
+gönderiyordu, mobil okumuyordu (`Takip.kt`, `EkibimScreen.kt`). Koordinasyon konsolu yalnız
+web'de, tasarım gereği.
+
+**İkinci turun bulguları:** kayıt ekranında 8 karakterden kısa şifre "internet bağlantınızı
+kontrol edin" diye görünüyordu, düzeltildi (`AuthViewModel`); koordinatör bir hesabın rolünü
+değiştirince telefona yalnız yeniden girişte yansıyor (J-203, açık).
 
 ## 5. Denenmeyenler `[Y]`
 
-- **Gerçek telefonda:** laptopun erişim noktası (S1 tam hâli), mobil veri açıkken Wi-Fi'ye
-  bağlama, `.local` adı, Android'in CA ad kısıtını uygulayıp uygulamadığı, fotoğraf ihbarı,
-  saha ekibi ve koordinatör girişiyle telefon akışları.
+- **Gerçek telefonda:** mobil veri açıkken Wi-Fi'ye bağlama, `.local` adı, Android'in CA ad
+  kısıtını uygulayıp uygulamadığı, koordinatör hesabıyla telefon (koordinasyon yalnız web'de),
+  fotoğraf analizinin süresi, interneti hiç olmayan laptopta (ayrı modemle) S1.
 - **P2P iki ya da üç telefon arası:** taşıma, menzil, teslim oranı. Değiş-tokuş protokolü sahte
   taşımayla, üç telefonlu zincir birim testinde sınandı; emülatörde yalnız Nearby'nin tarama ve
   duyurmayı başlattığı görüldü.
@@ -149,7 +160,8 @@ Koordinasyon konsolu yalnız web'de, tasarım gereği.
 | **Gerçek P2P proje anahtarı** (alıcı + duyuru): kim, ne zaman üretecek, nerede saklanacak | Uygulamadaki gömülü liste boş. Telefon anahtarı ilk bağlandığı sunucudan alıyor; hiç sunucuya bağlanmamış telefon zarf üretemiyor (SOS ekranı yazıyor). Anahtar üretilince `P2pAnahtarDeposu.GOMULU_ALICI/GOMULU_DUYURU` doldurulacak |
 | **G-04 canlı kamera**: **teslimden sonraya ertelendi** (10 Aralık) | Açılınca verilecek kararlar (dağıtım, hedef cihaz, nicemleme ve doğruluğun yeniden ölçümü) `mobile/docs/G04_CANLI_KAMERA_KARARLARI.md`. Makalede "telefonda cihaz üstü tespit" denmez |
 | Arka planda P2P istenecek mi | Ön plan hizmeti ve bildirim ister; pil ve Android arka plan kısıtları gerçek telefonda denenmeli |
-| İki telefonla P2P ve erişim noktalı S1 günü | Tek telefonla yapılabilenler 10 Aralık'ta yapıldı (§5a); kalan `DEMO_CALISTIRMA.md` §8.4, P2P için `GET /api/p2p/olcum` |
+| İki telefonla P2P günü | Tek telefonla yapılabilenler 10 Aralık'ta yapıldı, erişim noktası dahil (§5a); kalan `DEMO_CALISTIRMA.md` §8.4, P2P için `GET /api/p2p/olcum` |
+| Gösterimde hangi erişim noktası | Windows etkin noktası kaynak bağlantısız kapanıyor (§5a); ayrı modem ya da bir telefonun etkin noktası gerekir |
 
 ## 7. Bilinen küçük konular
 
@@ -160,6 +172,7 @@ Koordinasyon konsolu yalnız web'de, tasarım gereği.
 - Gerçek telefon testinden (§5a): tahliye rotasında sonuç ekran dışında kalıyor;
   `GET /api/baglanti` QR'ına WSL/Hyper-V sanal ağ adresini de koyuyor (telefon 3 sn kaybediyor).
 - Düdük alarm sesini en yükseğe alıyor `[T]`; pil tüketimi ve duyulma mesafesi ölçülmedi (J-202).
+- Rol değişikliği telefona yeniden girişe kadar yansımıyor (J-203): saha ekibine alınan kişi çıkış yapıp yeniden girmeli.
 - Yeni izinler: `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_MEDIA_PLAYBACK` (düdük), `ACCESS_LOCAL_NETWORK` (Android 17).
 
 ## 8. İlgili belgeler
