@@ -148,6 +148,7 @@ class ReportViewModel @Inject constructor(
                 _state.update {
                     it.copy(isSubmitting = false, lastTrackingCode = savedId, sentWithAnalysis = analysis?.analysisId != null, sentKind = "metin")
                 }
+                watchDelivery(savedId)
                 try {
                     syncScheduler.scheduleIncidentSync()
                 } catch (cancel: CancellationException) {
@@ -159,6 +160,20 @@ class ReportViewModel @Inject constructor(
                 throw cancel
             } catch (_: Exception) {
                 _state.update { it.copy(isSubmitting = false, submissionError = "İhbar kaydedilemedi. Tekrar deneyin.") }
+            }
+        }
+    }
+
+    private var deliveryJob: kotlinx.coroutines.Job? = null
+
+    /** Kuyruk durumunu izler; ekran sunucuya ulaşınca bunu yazar. */
+    private fun watchDelivery(localId: String) {
+        deliveryJob?.cancel()
+        deliveryJob = viewModelScope.launch {
+            runCatching {
+                incidentRepository.syncStatusOf(localId).collect { status ->
+                    _state.update { if (it.lastTrackingCode == localId) it.copy(delivery = status) else it }
+                }
             }
         }
     }
@@ -195,6 +210,7 @@ class ReportViewModel @Inject constructor(
                     ),
                 )
                 _state.update { it.copy(isSubmitting = false, lastTrackingCode = savedId, sentKind = "ihtiyac") }
+                watchDelivery(savedId)
                 runCatching { syncScheduler.scheduleIncidentSync() }
             } catch (cancel: CancellationException) {
                 throw cancel

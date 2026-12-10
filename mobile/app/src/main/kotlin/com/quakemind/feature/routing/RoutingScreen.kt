@@ -150,8 +150,8 @@ private fun OriginCard(state: RoutingRequestUiState, onLocate: () -> Unit, onMan
             TextButton(onClick = { manual = !manual }) { Text(if (manual) "Kapat" else "Elle gir") }
         }
         if (manual) {
-            OutlinedTextField(lat, { lat = it }, label = { Text("Enlem (ör. 37.38)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-            OutlinedTextField(lon, { lon = it }, label = { Text("Boylam (ör. 37.07)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(lat, { lat = it }, label = { Text("Enlem (ör. 37.07)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(lon, { lon = it }, label = { Text("Boylam (ör. 37.38)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
             val p = parse(lat, lon)
             OutlinedButton(onClick = { p?.let(onManualOrigin); manual = false }, enabled = p != null) { Text("Başlangıç yap") }
         }

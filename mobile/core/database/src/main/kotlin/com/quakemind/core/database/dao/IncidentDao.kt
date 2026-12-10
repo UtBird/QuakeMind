@@ -41,6 +41,10 @@ interface IncidentDao {
     @Query("UPDATE incident_queue SET syncStatus = 'PENDING', updatedAt = :updatedAt WHERE syncStatus = 'UPLOADING'")
     suspend fun resetStaleUploading(updatedAt: Long = System.currentTimeMillis()): Int
 
+    /** Gönderilen ihbarın kuyruk durumu (ihbar ekranı "ulaştı" diyebilsin). */
+    @Query("SELECT syncStatus FROM incident_queue WHERE localId = :localId LIMIT 1")
+    fun observeSyncStatus(localId: String): Flow<SyncStatus?>
+
     @Query("SELECT * FROM incident_queue WHERE localId = :localId LIMIT 1")
     suspend fun getById(localId: String): IncidentEntity?
 

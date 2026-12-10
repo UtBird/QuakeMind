@@ -69,6 +69,15 @@ class ServerViewModel @Inject constructor(
     fun changePaste(text: String) = local.update { it.copy(pasteText = text.take(2_000), error = null) }
     fun loginHandled() = local.update { it.copy(needsLogin = false) }
 
+    /** Yerel ağ izni verilmedi (Android 17): laptop sunucusuna bağlanılamaz. */
+    fun localNetworkDenied() = local.update {
+        it.copy(
+            scanning = false, busy = false,
+            error = "Yerel ağ izni verilmedi; laptop sunucusuna bağlanmak için gerekli. " +
+                "Ayarlar › Uygulamalar › QuakeMind › İzinler › Yakındaki cihazlar'dan açabilirsiniz.",
+        )
+    }
+
     /** QR (kameradan ya da yapıştırılan metin) çözülür; geçerliyse eklenir ve yoklanır. */
     fun onQr(text: String) {
         local.update { it.copy(scanning = false) }

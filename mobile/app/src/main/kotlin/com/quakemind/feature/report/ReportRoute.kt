@@ -71,11 +71,21 @@ fun ReportRoute(
             )
         },
         onPhoto = onPhoto,
-        successNote = when {
-            state.lastTrackingCode == null -> null
-            state.sentKind == "ihtiyac" -> "Talebin cihaza kaydedildi; bağlantı varsa hemen gönderilir. Sunucuya ulaştığı henüz doğrulanmadı."
-            state.sentWithAnalysis -> "İhbar metin incelemesiyle birlikte gönderime alındı. Sunucuya ulaştığı henüz doğrulanmadı."
-            else -> "İhbar cihaza kaydedildi; metin incelenemedi, incelemesiz gidecek. Sunucuya ulaştığı henüz doğrulanmadı."
+        successNote = state.lastTrackingCode?.let {
+            val what = when {
+                state.sentKind == "ihtiyac" -> "Talebin cihaza kaydedildi."
+                state.sentWithAnalysis -> "İhbar metin incelemesiyle birlikte kaydedildi."
+                else -> "İhbar cihaza kaydedildi; metin incelenemedi, incelemesiz gidiyor."
+            }
+            // Telefon testi (10 Aralık): metin ihbar ulaştıktan sonra da "henüz doğrulanmadı" diyordu.
+            val where = when (state.delivery) {
+                com.quakemind.core.model.SyncStatus.SYNCED -> "Sunucuya ulaştı; durumunu Bildirimlerim'den izleyebilirsin."
+                com.quakemind.core.model.SyncStatus.UPLOADING -> "Sunucuya gönderiliyor…"
+                com.quakemind.core.model.SyncStatus.FAILED,
+                com.quakemind.core.model.SyncStatus.CONFLICT -> "Henüz gönderilemedi; bağlantı gelince yeniden denenecek."
+                else -> "Sunucuya ulaşması bekleniyor; bağlantı yoksa bağlantı gelince gider."
+            }
+            "$what $where"
         },
     )
 }

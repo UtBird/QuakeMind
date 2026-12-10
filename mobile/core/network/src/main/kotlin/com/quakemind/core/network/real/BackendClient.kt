@@ -148,7 +148,8 @@ class BackendClient @Inject constructor(
             val ok = runCatching {
                 client.newCall(Request.Builder().url(address.trimEnd('/') + "/api/hazir").get().build()).execute()
                     .use { it.isSuccessful }
-            }.getOrDefault(false)
+            }.onFailure { android.util.Log.w("QuakeMindSunucu", "yoklama $address: ${it.javaClass.simpleName}: ${it.message}") }
+                .getOrDefault(false)
             if (ok) {
                 servers.adresSec(server.id, address)
                 return@withContext address

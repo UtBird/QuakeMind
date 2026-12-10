@@ -24,13 +24,13 @@ dizine bir satır ekleyin. Hiçbir madde silinmez; kimlikler değişmez.
 
 ## Özet (güncellendi 10 Aralık 2026)
 
-201 maddenin **113'ü kapandı** ve `EKSIKLER_ARSIV.md`'ye taşındı (dizini bu dosyanın sonunda).
-Burada kalan **88 madde** şöyle dağılıyor:
+202 maddenin **113'ü kapandı** ve `EKSIKLER_ARSIV.md`'ye taşındı (dizini bu dosyanın sonunda).
+Burada kalan **89 madde** şöyle dağılıyor:
 
 | Neye ait | Madde | Ne zaman |
 |---|---|---|
 | Ürün — teslimden önce bakılmalı | 4 | Bu hafta (aşağıdaki liste) |
-| Ürün — iyileştirme | 15 | Teslimden sonra olabilir |
+| Ürün — iyileştirme | 16 | Teslimden sonra olabilir |
 | Makale ve model sonuçları | 63 | Makale aşamasında (`MAKALE_DUZELTME_LISTESI.md` ile birlikte) |
 | Kapsam dışı (C grubu ve J-198) | 6 | Makalede "yapılmadı" diye yazılır |
 
@@ -54,10 +54,11 @@ Burada kalan **88 madde** şöyle dağılıyor:
 - J-155, J-158: büyük ölçüde kapandı, kalanları maddelerinde yazılı.
 - J-192: deprem kataloğunda yer adlarında "?" (kaynak veride).
 - J-195: eşitlemenin kalanları (merkez ekranı, tekilleştirme).
-- J-196: yerel sunucu. Sunucu tarafı hazır; Android tarafı J-200 Faz 2'de yapıldı ve emülatörde
-  denendi. Kalan: gerçek telefonla saha denemesi.
+- J-196: yerel sunucu. Sunucu tarafı hazır; Android tarafı J-200 Faz 2'de yapıldı, emülatörde ve
+  10 Aralık'ta gerçek telefonda (A55, ev modemi Wi-Fi'ı) denendi. Kalan: laptopun erişim noktasıyla deneme.
 - J-197: yürüme/araç ağı yalnız 5 bölgede (OSM kopyası indirilmeli).
-- J-200: mobil–web uyum görevleri; Faz 1 (SOS kuyruğu, geçici şifre, bildirim önemi), Faz 2 (laptop sunucuya QR ile bağlanma, il paketi, internetsiz harita zemini), Faz 3 (fotoğraf, metin ve ihtiyaç ihbarı model sonucuyla konsola), Faz 4 (ekip görevi, bildirim takibi, canlı akış, tehlike katmanı, rota), Faz 5 (P2P telefon tarafı) ve G-14 kapandı; kalan gerçek telefon denemesi, G-04 teslimden sonraya ertelendi.
+- J-202: düdük Android'e eklendi (10 Aralık); kalan saha ekibi ekranında rota çizgisi.
+- J-200: mobil–web uyum görevleri; Faz 1 (SOS kuyruğu, geçici şifre, bildirim önemi), Faz 2 (laptop sunucuya QR ile bağlanma, il paketi, internetsiz harita zemini), Faz 3 (fotoğraf, metin ve ihtiyaç ihbarı model sonucuyla konsola), Faz 4 (ekip görevi, bildirim takibi, canlı akış, tehlike katmanı, rota), Faz 5 (P2P telefon tarafı), G-14 ve düdük (J-202) kapandı; tek gerçek telefonla deneme 10 Aralık'ta yapıldı (3 hata düzeltildi); kalan iki telefonla P2P ve erişim noktalı S1, G-04 teslimden sonraya ertelendi.
 
 **Makale ve model sonuçları (62):** A grubundan 21, B 12, D 8 (D-08 hariç), G 3, E 4 ve şu J maddeleri:
 - Model ve kapanma: J-20, J-21, J-22, J-25, J-26, J-34, J-36, J-65, J-69, J-70.
@@ -2102,7 +2103,7 @@ Temel ölçüm de yeniden koşuldu (`benchmark/reports/sqlite_yuk_2026-11-13_son
 
 Pi elde yok. Bekleyenler: Pi'de model süreleri ve bellek (34, 35), SD kart yazma yükü (36), hotspot/erişim noktası ve tarayıcı için yakalayıcı sayfa (38), BLE ağı (39, kodda karşılığı yok). Bilinen bir sayı: x86 dizüstünde internetsiz kipteki arka uç 2,6 GB (J-193); 4 GB'lık Pi için metin işçisi ve ana sürecin torch yükü ayrıca küçültülmeli.
 
-## J-199 🟠 P2P (telefondan telefona): sunucu ve telefon tarafı kodda, gerçek telefonla denenmedi
+## J-199 🟠 P2P (telefondan telefona): sunucu ve telefon tarafı kodda, iki telefonla denenmedi
 **Durum:** AÇIK (iki telefonla deneme) · **Bulundu:** 8 Aralık 2026 (UtBird'ün `feat/internetsiz-birlesik` incelemesi) · **Kimde:** Deha (Android) · **İlgili:** J-193, J-196, J-198 (madde 39), OPTIMIZASYON madde 39
 
 Başvuruda söz verilen P2P (telefon menzil dışındayken SOS'un başka telefonlar üzerinden laptopa ulaşması) J-198'e, "Pi'ye bağlı işler" altına konmuştu; P2P Pi gerektirmez.
@@ -2111,7 +2112,9 @@ Başvuruda söz verilen P2P (telefon menzil dışındayken SOS'un başka telefon
 
 **Android tarafı (10 Aralık 2026, J-200 Faz 5) `[K]`:** A-P1…A-P11 kodda; ayrıntı ve emülatör sonuçları J-200 Faz 5 ve `DEVIR_BELGESI_INTERNETSIZ_P2P.md` §4.3 sonunda.
 
-**Kalan:** gerçek telefonlarla menzil ve teslim ölçümü (N-8); arka planda taşıma (bugün yalnız uygulama ön plandayken); gerçek proje anahtarı (karar, DEVIR §8). Makalede ölçülene kadar `[T]`/`[K]`.
+**Tek telefon (10 Aralık 2026, Samsung A55, Android 17) `[Ö]`:** cihaz anahtarı sunucuya kaydedildi; Bluetooth açıkken Nearby başladı; Bluetooth kapalıyken ham "8007: STATUS_RADIO_ERROR" yazıyordu, anlaşılır metne çevrildi. Ayrıntı `MOBIL_DEVIR_BELGESI.md` §5a.
+
+**Kalan:** iki ya da üç gerçek telefonla menzil ve teslim ölçümü (N-8); arka planda taşıma (bugün yalnız uygulama ön plandayken); gerçek proje anahtarı (karar, DEVIR §8). Makalede ölçülene kadar `[T]`/`[K]`.
 
 ---
 
@@ -2183,7 +2186,22 @@ Android uygulaması web'deki afetzede ve ekip akışlarının bir kısmını yap
 
 **G-04 canlı kamera: ertelendi (10 Aralık 2026, Furkan'ın kararı; teslimden sonra).** Kod yazılmadı. Afet anında hayati değil: fotoğraf incelemesi sunucuda (internetsiz kipte laptopta) çalışıyor. Modeller incelendi (`catlak.pt` 1 sınıf, `bina.pt` 3 sınıf, YOLO 640 px, 22,5 MB). Açıldığında verilecek kararlar (dağıtım, hedef cihaz, nicemleme ve doğruluğun yeniden ölçümü) `mobile/docs/G04_CANLI_KAMERA_KARARLARI.md`'de. Makalede "telefonda cihaz üstü tespit" denmez.
 
-**Kalan:** gerçek telefonla saha denemesi (QR kamerası, Wi-Fi bağlama, P2P menzili); G-04 (ertelendi).
+**Gerçek telefon (10 Aralık 2026, akşam) `[Ö]`:** Samsung A55 (SM-A556E, Android 17), laptop sunucusu internetsiz kipte, ev modemi Wi-Fi'ı. QR kamerayla okundu; SOS, ekip ataması → Bildirimlerim (SSE), yazılı ihbar, ihtiyaç talebi, çevrimdışı harita zemini, tahliye rotası ve uçak kipinde SOS kuyruğu çalıştı (kuyruk Wi-Fi IP'den 0,8 sn sonra boşaldı). Üç hata bulundu ve düzeltildi: Android 17 yerel ağ izni (`ACCESS_LOCAL_NETWORK`) istenmiyordu, telefon laptopa hiç bağlanamıyordu; SOS konumu yalnız GPS'i beklediği için kapalı alanda alınamıyordu; P2P hata metni ham koddu. Sonuç tablosu ve düzeltilmeyen küçük bulgular `MOBIL_DEVIR_BELGESI.md` §5a ve §7.
+
+**Telefon testinin küçük bulguları kapandı (10 Aralık 2026, gece) `[Ö]`:** harita kaynak kartı tek satıra indi (kapalı yol ve hasar bölgesi sayısı görünür, kaynak ve uyarı dokununca açılır); ihbar/ihtiyaç gönderildi ekranı kuyruk durumunu canlı yazıyor ("Sunucuya ulaştı", telefonda 1 sn içinde); elle konum örneği düzeltildi (Enlem 37.07, Boylam 37.38). Telefonda doğrulandı.
+
+**Kalan:** laptopun erişim noktasıyla S1, fotoğraf ihbarı ve saha/koordinatör girişiyle telefon akışları; iki telefonla P2P menzili; G-04 (ertelendi); J-202.
+
+## J-202 🟢 Mobilde düdük yoktu (web'de var); eklendi
+**Durum:** düdük KAPANDI (10 Aralık 2026), saha ekibi rota çizgisi AÇIK · **Bulundu:** 10 Aralık 2026 (web–mobil karşılaştırması, gerçek telefon testinden sonra) · **Kimde:** — · **İlgili:** J-50 (web düdüğü), J-200, G-14
+
+Web'de SOS kartında düdük var (`konsol/src/afetzede/duduk.ts`, J-50): enkaz altındaki kişinin cihazı üç kısa sesi (3150 Hz) 2,5 sn arayla çalar, ekip sesi duyar; sunucuya bir şey gitmez. Android'de yok (G-14'te README'ye "Android'de düdük ve flaşör yok" diye yazıldı ama madde açılmamıştı). Enkaz altında web'den çok telefon kullanılacağı için bu, mobilde web'den eksik kalan tek afetzede işlevi.
+
+Web ile mobil karşılaştırmasının geri kalanı (10 Aralık) `[K]`: afetzede akışları (SOS + mahalle yedeği, yazılı/fotoğraf/ihtiyaç ihbarı, Bildirimlerim ve gelen ekip, duyurular, tehlike katmanı, tahliye rotası, giriş/kayıt/şifre) iki tarafta da var. Saha ekibi ekranında web, göreve giden rotayı haritada çiziyor; mobil "Olay yerini haritada gör" ile yeri ve yol mesafesini veriyor, rota çizgisi yok (küçük). Koordinasyon konsolu (SOS kuyruğu, sevk, ekipler, hasar, yol, risk, tatbikat, kullanıcılar, işlem kaydı, eşitleme, telefon QR'ı) yalnız web'de; tasarım gereği.
+
+**Yapılan (10 Aralık 2026, gece) `[K]` `[Ö]`:** SOS ekranında 112 kartının altında "Düdük" kartı; SOS gönderilmeden ve internetsiz çalışır. Ses web ile aynı (3150 Hz kare dalga, üç × 0,30 sn, 0,45 sn arayla, 2,5 sn döngü; `feature/duduk/DudukSesi.kt`, 4 birim testi). `DudukServisi` ön plan hizmeti (`mediaPlayback`), `AudioTrack` döngüde, alarm kanalı; başlarken alarm sesini en yükseğe alır, durunca yalnız kullanıcı değiştirmediyse eski düzeye döndürür `[T]`. Bildirimde "Durdur"; bildirim izni ilk basışta istenir, verilmese de çalar. Süre sınırı yok. Samsung A55'te `[Ö]`: ses çıktı (`USAGE_ALARM`, started), alarm sesi 10 → 15, ekran ~30 sn kapalıyken kesilmedi, bildirimden durdurma sesi kesti, hizmeti ve bildirimi kaldırdı, sesi eski düzeye aldı. İlk denemede iki hata bulunup düzeltildi: sesi geri alırken kullanıcının çalarken kıstığı düzeyi eziyordu; bildirim izni istenmediği için "Durdur" bildirimi görünmüyordu.
+
+**Kalan:** saha ekibi ekranında göreve giden rota çizgisi (web'de var). Düdüğün pil tüketimi ve kaç metreden duyulduğu ölçülmedi.
 
 ---
 

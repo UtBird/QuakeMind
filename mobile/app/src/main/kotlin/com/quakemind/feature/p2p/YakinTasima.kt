@@ -189,7 +189,7 @@ class YakinTasima @Inject constructor(
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _durum.value = YakinDurum.Hata(e.message ?: "Yakındaki telefonlar aranamadı.")
+                _durum.value = YakinDurum.Hata(baslatmaHatasi(e))
             } finally {
                 istemci.stopAdvertising()
                 istemci.stopDiscovery()
@@ -210,5 +210,25 @@ class YakinTasima @Inject constructor(
         const val SERVIS = "com.quakemind.p2p.v1"
         const val OTURUM_SURESI_MS = 60_000L
         const val YENIDEN_KARSILASMA_MS = 5 * 60_000L
+    }
+}
+
+/**
+ * Nearby başlatma hatası afetzedenin anlayacağı dile çevrilir (telefonda bulundu, 10 Aralık:
+ * Bluetooth kapalıyken ekranda "8007: STATUS_RADIO_ERROR" yazıyordu).
+ */
+internal fun baslatmaHatasi(e: Exception): String {
+    val kod = (e as? com.google.android.gms.common.api.ApiException)?.statusCode
+    return when (kod) {
+        com.google.android.gms.nearby.connection.ConnectionsStatusCodes.STATUS_RADIO_ERROR ->
+            "Bluetooth kapalı. Bluetooth'u açıp bu anahtarı kapatıp yeniden açın."
+        com.google.android.gms.nearby.connection.ConnectionsStatusCodes.MISSING_PERMISSION_BLUETOOTH,
+        com.google.android.gms.nearby.connection.ConnectionsStatusCodes.MISSING_PERMISSION_BLUETOOTH_ADMIN,
+        com.google.android.gms.nearby.connection.ConnectionsStatusCodes.MISSING_PERMISSION_ACCESS_WIFI_STATE,
+        com.google.android.gms.nearby.connection.ConnectionsStatusCodes.MISSING_PERMISSION_CHANGE_WIFI_STATE,
+        com.google.android.gms.nearby.connection.ConnectionsStatusCodes.MISSING_PERMISSION_ACCESS_COARSE_LOCATION ->
+            "Yakındaki cihaz izni eksik. Ayarlar › Uygulamalar › QuakeMind › İzinler'den açın."
+        null -> "Yakındaki telefonlar aranamadı."
+        else -> "Yakındaki telefonlar aranamadı (kod $kod). Bluetooth ve Wi-Fi açık mı?"
     }
 }

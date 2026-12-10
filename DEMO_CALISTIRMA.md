@@ -278,4 +278,4 @@ diyor; 8 GB'lık laptopta tatbikatı gösterimden önce bir kez koşup süresini
 
 | Tarih | Laptop (model, RAM, işlemci) | Telefonlar | SOS → konsol (sn) | Tatbikat (sn) | Engellenen dış istek | Not |
 |---|---|---|---|---|---|---|
-| | | | | | | |
+| 10 Ara 2026 | HUAWEI RLEF-XX, 16 GB, i7-12700H | 1 × Samsung A55 (SM-A556E, Android 17) | ≤5,6 (sunucu veritabanına; ölçüm aracının 2–3 sn'si dahil) · S2: Wi-Fi IP'den 0,8 | koşulmadı | bakılmadı | Erişim noktası değil, ev modemi Wi-Fi'ı. Fotoğraf ihbarı ve tatbikat koşulmadı. Ayrıntı `MOBIL_DEVIR_BELGESI.md` §5a |

@@ -45,6 +45,9 @@ class FakeIncidentDao : IncidentDao {
 
     override fun observePendingCount() = pending.asStateFlow()
 
+    override fun observeSyncStatus(localId: String): kotlinx.coroutines.flow.Flow<SyncStatus?> =
+        kotlinx.coroutines.flow.flow { pending.collect { emit(items.firstOrNull { it.localId == localId }?.syncStatus) } }
+
     override suspend fun getPendingCount(): Int =
         items.count { it.syncStatus != SyncStatus.SYNCED }
 

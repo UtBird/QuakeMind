@@ -14,6 +14,7 @@ interface IncidentLocalDataSource {
     suspend fun updateSync(localId: String, status: SyncStatus, retryCount: Int, updatedAt: Long)
     suspend fun claimPendingBatch(limit: Int): List<IncidentEntity>
     suspend fun resetStaleUploading(): Int
+    fun observeSyncStatus(localId: String): Flow<SyncStatus?> = kotlinx.coroutines.flow.flowOf(null)
 }
 
 @Singleton
@@ -27,4 +28,5 @@ class RoomIncidentLocalDataSource @Inject constructor(
         dao.updateSync(localId, status, retryCount, updatedAt)
     override suspend fun claimPendingBatch(limit: Int): List<IncidentEntity> = dao.claimPendingBatch(limit)
     override suspend fun resetStaleUploading(): Int = dao.resetStaleUploading()
+    override fun observeSyncStatus(localId: String): Flow<SyncStatus?> = dao.observeSyncStatus(localId)
 }

@@ -31,6 +31,8 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.ChevronRight
+import androidx.compose.material.icons.outlined.ExpandLess
+import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.FilterList
 import androidx.compose.material.icons.outlined.LocationOn
@@ -133,6 +135,9 @@ fun MapScreen(
     var showPointList by rememberSaveable { mutableStateOf(false) }
     var hasAutoCenteredOnLocation by rememberSaveable { mutableStateOf(false) }
     var showCevreKaynak by rememberSaveable { mutableStateOf(false) }
+    // Telefon testi (10 Aralık): kart açık gelince haritanın üçte birini kapatıyordu. Kapalı başlar,
+    // tek satırda sayıları gösterir; kaynaklar ve uyarı bir dokunuşta açılır.
+    var showLegend by rememberSaveable { mutableStateOf(false) }
 
     val cameraPositionState = rememberCameraPositionState {
         position = CameraPosition(DefaultMapCenter, 6.5f)
@@ -331,6 +336,30 @@ fun MapScreen(
 
             Surface(shape = Shape8dp, color = MaterialTheme.colorScheme.surface) {
                 Column(Modifier.padding(horizontal = 10.dp, vertical = 6.dp)) {
+                    Row(
+                        Modifier.fillMaxWidth().clickable { showLegend = !showLegend }.padding(vertical = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text("Kaynak ve uyarı", color = AfetAccent, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                        state.cevre?.let { c ->
+                            Text(
+                                " · Kapalı yol ${c.kapaliYollar.size}",
+                                color = MaterialTheme.colorScheme.error, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+                            )
+                            Text(
+                                " · Hasar bölgesi ${c.hasarBolgeleri.size}",
+                                color = AfetOrange, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+                            )
+                        }
+                        androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
+                        Icon(
+                            if (showLegend) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
+                            contentDescription = if (showLegend) "Kaynakları gizle" else "Kaynakları göster",
+                            tint = Zinc700,
+                        )
+                    }
+                    state.cevreError?.let { Text(it, color = Zinc600, fontSize = 11.sp) }
+                    if (showLegend) {
                     Text(
                         "Deprem · Ulusal katalog",
                         color = Zinc600, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
@@ -370,7 +399,7 @@ fun MapScreen(
                         }
                         if (c.uyari.isNotBlank()) Text(c.uyari, color = Zinc700, fontSize = 11.sp)
                     }
-                    state.cevreError?.let { Text(it, color = Zinc600, fontSize = 11.sp) }
+                    }
                 }
             }
 

@@ -270,18 +270,45 @@ class SosViewModel @Inject constructor(
         return null
     }
 
+    /**
+     * GPS ve ağ konumu aynı anda istenir (telefonda bulundu, 10 Aralık: kapalı alanda GPS 20 sn'de
+     * konum vermedi, ağ konumu ±18 m verdi). İlk gelen konum ±30 m ya da daha iyiyse o; değilse
+     * daha iyisi için en çok 6 sn daha beklenir. Doğruluk SOS'la gider, ekip görür.
+     */
     @SuppressLint("MissingPermission")
-    private suspend fun acquireLocation(): Location? {
+    private suspend fun acquireLocation(): Location? = kotlinx.coroutines.coroutineScope {
         val fine = context.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
         val coarse = context.checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
         if (!fine && !coarse) throw SecurityException("Konum izni verilmedi.")
         val manager = context.getSystemService(Context.LOCATION_SERVICE) as LocationManager
-        val provider = when {
-            fine && manager.isProviderEnabled(LocationManager.GPS_PROVIDER) -> LocationManager.GPS_PROVIDER
-            manager.isProviderEnabled(LocationManager.NETWORK_PROVIDER) -> LocationManager.NETWORK_PROVIDER
-            else -> throw IllegalStateException("Konum servisi kapalı.")
+        val providers = buildList {
+            if (fine && manager.isProviderEnabled(LocationManager.GPS_PROVIDER)) add(LocationManager.GPS_PROVIDER)
+            if (manager.isProviderEnabled(LocationManager.NETWORK_PROVIDER)) add(LocationManager.NETWORK_PROVIDER)
         }
-        return suspendCancellableCoroutine { continuation ->
+        if (providers.isEmpty()) throw IllegalStateException("Konum servisi kapalı.")
+        val fixes = kotlinx.coroutines.channels.Channel<Location>(kotlinx.coroutines.channels.Channel.UNLIMITED)
+        val jobs = providers.map { provider -> launch { singleFix(manager, provider)?.let { fixes.send(it) } } }
+        launch { jobs.forEach { it.join() }; fixes.close() }
+        try {
+            var best: Location? = null
+            fun better(l: Location) = best == null || (l.hasAccuracy() && (!best!!.hasAccuracy() || l.accuracy < best!!.accuracy))
+            kotlinx.coroutines.withTimeoutOrNull(18_000) {
+                val first = fixes.receiveCatching().getOrNull() ?: return@withTimeoutOrNull
+                best = first
+                if (first.hasAccuracy() && first.accuracy <= 30f) return@withTimeoutOrNull
+                kotlinx.coroutines.withTimeoutOrNull(6_000) {
+                    for (l in fixes) if (better(l)) best = l
+                }
+            }
+            best
+        } finally {
+            jobs.forEach { it.cancel() }
+        }
+    }
+
+    @SuppressLint("MissingPermission")
+    private suspend fun singleFix(manager: LocationManager, provider: String): Location? =
+        suspendCancellableCoroutine { continuation ->
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                 val cancelSignal = CancellationSignal()
                 continuation.invokeOnCancellation { cancelSignal.cancel() }
@@ -303,5 +330,4 @@ class SosViewModel @Inject constructor(
                 manager.requestSingleUpdate(provider, listener, Looper.getMainLooper())
             }
         }
-    }
 }

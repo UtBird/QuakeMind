@@ -76,6 +76,16 @@ fun QuakeMindApp(
 
     val bannerModel: ServerBannerViewModel = hiltViewModel()
     val activeServer by bannerModel.active.collectAsStateWithLifecycle()
+    // Android 17: seçili sunucu yerelse yerel ağ izni (yoksa laptopa hiçbir istek gitmez).
+    val localNetworkContext = androidx.compose.ui.platform.LocalContext.current
+    val localNetworkPermission = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.RequestPermission(),
+    ) { }
+    LaunchedEffect(activeServer.id) {
+        if (activeServer.yerel && com.quakemind.feature.server.yerelAgIzniGerekli(localNetworkContext)) {
+            localNetworkPermission.launch(com.quakemind.feature.server.YEREL_AG_IZNI)
+        }
+    }
     LaunchedEffect(signedIn, activeServer.id) {
         if (signedIn) {
             lifecycleOwner.lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) { liveModel.calis() }

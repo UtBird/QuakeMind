@@ -6,6 +6,8 @@ import com.quakemind.feature.location.DeviceLocationFix
 data class ReportUiState(
     val isSubmitting: Boolean = false,
     val lastTrackingCode: String? = null,
+    /** Gönderilen ihbarın kuyruk durumu; ekran "ulaştı" ya da "bekliyor" der (telefon testi, 10 Aralık). */
+    val delivery: com.quakemind.core.model.SyncStatus? = null,
     val submissionError: String? = null,
     val syncWarning: String? = null,
     val locationFix: DeviceLocationFix? = null,

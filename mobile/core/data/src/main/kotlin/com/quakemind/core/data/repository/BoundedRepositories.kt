@@ -54,6 +54,8 @@ class OfflineFirstIncidentRepository @Inject constructor(
 
     override fun pendingCount(): Flow<Int> = localDataSource.observePendingCount()
 
+    override fun syncStatusOf(localId: String): Flow<SyncStatus?> = localDataSource.observeSyncStatus(localId)
+
     override suspend fun saveIncident(draft: IncidentDraft): String {
         // "Metindeki adres" (G-02): konumu sunucu incelemeden alır; telefonda koordinat yok.
         val location = if (draft.locationSource == "metin") {

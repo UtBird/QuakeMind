@@ -56,7 +56,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.material.icons.automirrored.outlined.VolumeUp
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -162,6 +165,11 @@ fun SosScreen(state: SosUiState, actions: SosActions) {
                         Text("112 Acil Çağrı Merkezi'ni Ara", fontWeight = FontWeight.SemiBold)
                     }
                 }
+            }
+
+            // J-202: düdük (web'de J-50). İnternet gerekmez, SOS gönderilmeden de çalar.
+            item(key = "sos_whistle", contentType = "sos_whistle") {
+                WhistleCard()
             }
 
             state.visibleSos?.let { sos ->
@@ -489,6 +497,46 @@ private fun LastSosCard(
                     fontSize = 13.sp, color = Zinc700,
                 )
             }
+        }
+    }
+}
+
+/** Düdük kartı (J-202): enkaz altındaki kişinin telefonu üç kısa ses çalar, ekip sesi duyar. */
+@Composable
+private fun WhistleCard() {
+    val context = LocalContext.current
+    val playing by com.quakemind.feature.duduk.DudukServisi.caliyor.collectAsStateWithLifecycle()
+    // Bildirimdeki "Durdur" için bildirim izni; verilmese de düdük çalar (uygulamadan durdurulur).
+    val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+        com.quakemind.feature.duduk.DudukServisi.baslat(context)
+    }
+    QuakeCard {
+        Text("Düdük", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = Zinc950)
+        Spacer(Modifier.height(6.dp))
+        Text(
+            "Enkaz altındaysan telefon üç kısa ses çalar; ekip sesi duyup yerini bulur. " +
+                "İnternet gerekmez, ekran kapansa da çalar.",
+            fontSize = 14.sp, color = Zinc600,
+        )
+        Spacer(Modifier.height(12.dp))
+        OutlinedButton(
+            onClick = {
+                if (playing) com.quakemind.feature.duduk.DudukServisi.durdur(context)
+                else if (android.os.Build.VERSION.SDK_INT >= 33 &&
+                    context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED
+                ) notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+                else com.quakemind.feature.duduk.DudukServisi.baslat(context)
+            },
+            modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
+            border = BorderStroke(if (playing) 2.dp else 1.dp, if (playing) AfetCrimson else Zinc300),
+            colors = ButtonDefaults.outlinedButtonColors(
+                containerColor = if (playing) AfetCrimson.copy(alpha = 0.12f) else Color.Transparent,
+                contentColor = Zinc950,
+            ),
+        ) {
+            Icon(Icons.AutoMirrored.Outlined.VolumeUp, contentDescription = null)
+            Spacer(Modifier.width(8.dp))
+            Text(if (playing) "Düdüğü durdur" else "Düdük sesi çal", fontWeight = FontWeight.SemiBold)
         }
     }
 }
