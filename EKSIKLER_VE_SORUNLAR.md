@@ -24,13 +24,13 @@ dizine bir satır ekleyin. Hiçbir madde silinmez; kimlikler değişmez.
 
 ## Özet (güncellendi 10 Aralık 2026)
 
-203 maddenin **115'i kapandı** ve `EKSIKLER_ARSIV.md`'ye taşındı (dizini bu dosyanın sonunda).
-Burada kalan **88 madde** şöyle dağılıyor:
+204 maddenin **115'i kapandı** ve `EKSIKLER_ARSIV.md`'ye taşındı (dizini bu dosyanın sonunda).
+Burada kalan **89 madde** şöyle dağılıyor:
 
 | Neye ait | Madde | Ne zaman |
 |---|---|---|
 | Ürün — teslimden önce bakılmalı | 4 | Bu hafta (aşağıdaki liste) |
-| Ürün — iyileştirme | 15 | Teslimden sonra olabilir |
+| Ürün — iyileştirme | 16 | Teslimden sonra olabilir |
 | Makale ve model sonuçları | 63 | Makale aşamasında (`MAKALE_DUZELTME_LISTESI.md` ile birlikte) |
 | Kapsam dışı (C grubu ve J-198) | 6 | Makalede "yapılmadı" diye yazılır |
 
@@ -56,6 +56,7 @@ Burada kalan **88 madde** şöyle dağılıyor:
 - J-195: eşitlemenin kalanları (merkez ekranı, tekilleştirme).
 - J-197: yürüme/araç ağı yalnız 5 bölgede (OSM kopyası indirilmeli).
 - J-203: telefonda rol değişikliği yeniden girişe kadar yansımıyor (kısa şifre hata metni düzeltildi).
+- J-204: afetzede telefonu yerel sunucuya QR'sız bağlanamıyor; P2P proje anahtarı uygulamaya gömülü değil.
 - J-200: mobil–web uyum görevleri; Faz 1 (SOS kuyruğu, geçici şifre, bildirim önemi), Faz 2 (laptop sunucuya QR ile bağlanma, il paketi, internetsiz harita zemini), Faz 3 (fotoğraf, metin ve ihtiyaç ihbarı model sonucuyla konsola), Faz 4 (ekip görevi, bildirim takibi, canlı akış, tehlike katmanı, rota), Faz 5 (P2P telefon tarafı), G-14 ve J-202 (düdük, saha ekibi rota çizgisi) kapandı; tek gerçek telefonla erişim noktası, saha ekibi, fotoğraf ve metin modeli dahil denendi (10 Aralık); kalan iki telefonla P2P, G-04 teslimden sonraya ertelendi.
 
 **Makale ve model sonuçları (62):** A grubundan 21, B 12, D 8 (D-08 hariç), G 3, E 4 ve şu J maddeleri:
@@ -2190,6 +2191,26 @@ Android uygulaması web'deki afetzede ve ekip akışlarının bir kısmını yap
 2. Koordinatör bir afetzede hesabını saha rolüne alıp ekibe ekleyince telefonda Ekibim görünmedi; yetkiler (`operations.view`) yalnız girişte ve jeton yenilemede güncelleniyor. Çıkış yapıp yeniden girince göründü `[Ö]`. **Açık:** rol değişince sunucu SSE ile haber verebilir ya da uygulama açılışta profili tazeleyebilir; gösterimde geçici çözüm yeniden giriş.
 
 ---
+
+---
+
+## J-204 🟠 Gerçek senaryoda afetzede telefonu yerel sunucuya QR'sız bağlanamıyor; P2P proje anahtarı uygulamada gömülü değil
+**Durum:** AÇIK · **Bulundu:** 10 Aralık 2026 (gerçek telefon testinden sonra ekip içi soru: "QR gerçek senaryoda mantıklı mı?") · **Kimde:** — · **İlgili:** J-196, J-199, J-200, `MOBIL_DEVIR_BELGESI.md` §6
+
+Telefonun yerel (laptop) sunucuya güvenmesinin bugün tek yolu konsoldaki QR: adresler + yerel CA parmak izi (`ParmakIziGuveni.kt`; QR metni yapıştırılarak da girilebilir). Saha ekibi ve koordinatör vardiya başında laptopun yanına geldiği için bu uygun `[T]`. Afetzede ise laptopun ekranını görmez; gerçek senaryoda QR'ı okutamaz.
+
+Kim hangi durumda `[K]`:
+1. **İnternet/baz istasyonu çalışıyor:** uygulama canlı sunucuya gider, QR gerekmez.
+2. **Afetzede saha Wi-Fi'ının menzilinde:** bağlanamıyor. Yerel CA'ya güven yalnız QR'dan geliyor; sunucuyu kendiliğinden bulma da yok (sunucu QR'a bilgisayarın `.local` adını koyuyor, `yerel_ag.mdns_adi`; ama hizmet duyurusu ve telefonda keşif yok).
+3. **Afetzede menzil dışında:** tasarımdaki cevap P2P: telefon sunucuya bağlanmadan SOS zarfını üretip yakındaki telefonlara verir. Ama zarf proje alıcı anahtarıyla şifrelenir ve uygulamadaki gömülü liste boş (`P2pAnahtarDeposu.GOMULU_ALICI`, `GOMULU_DUYURU`); telefon anahtarı ancak ilk bağlandığı sunucudan alır. **Hiç sunucuya bağlanmamış telefon bugün zarf üretemiyor** (SOS ekranı bunu yazıyor).
+4. **Yedek:** SOS ekranında SMS seçeneği var, elle (alıcıyı kişi seçer); hücre ağı ister.
+
+**Yapılacak (öneri, sırayla):**
+1. Gerçek P2P proje anahtarını üretmek ve `GOMULU_ALICI/GOMULU_DUYURU`'ya gömmek (kod hazır, karar bekliyor: kim üretir, özel anahtar nerede durur; `MOBIL_DEVIR_BELGESI.md` §6). Bu yapılınca menzil dışındaki afetzede QR'sız SOS taşıtabilir.
+2. Gömülü proje CA'sı: merkezde tek CA (ad kısıtlı, bugünkü gibi), her saha laptopunun sunucu sertifikası önceden bununla imzalanır; uygulama CA parmak izini derlemeyle taşır. Laptop başına CA (bugünkü düzen) yerine bu; sunucu anahtarı sızarsa etkisi yerel adlar/özel IP'lerle sınırlı kalır, sertifika süresi kısa tutulmalı.
+3. Otomatik bulma: sabit ağ adı (ör. "QuakeMind-Saha") ve sabit adres ve/veya mDNS hizmet duyurusu (`_quakemind._tcp`, Android NSD). Böylece afetzedenin yalnız Wi-Fi'a bağlanması yeter.
+
+**Belgede ve makalede:** "afetzede telefonu yerel sunucuyu kendiliğinden bulur" ya da "sunucuya hiç bağlanmamış telefon P2P ile SOS gönderir" denmez; bugün saha ekibi QR ile bağlanır, afetzedenin QR'sız yolu hedeftir `[Y]`.
 
 # KAPANAN MADDELER DİZİNİ
 

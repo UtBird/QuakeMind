@@ -161,6 +161,7 @@ değiştirince telefona yalnız yeniden girişte yansıyor (J-203, açık).
 | **G-04 canlı kamera**: **teslimden sonraya ertelendi** (10 Aralık) | Açılınca verilecek kararlar (dağıtım, hedef cihaz, nicemleme ve doğruluğun yeniden ölçümü) `mobile/docs/G04_CANLI_KAMERA_KARARLARI.md`. Makalede "telefonda cihaz üstü tespit" denmez |
 | Arka planda P2P istenecek mi | Ön plan hizmeti ve bildirim ister; pil ve Android arka plan kısıtları gerçek telefonda denenmeli |
 | İki telefonla P2P günü | Tek telefonla yapılabilenler 10 Aralık'ta yapıldı, erişim noktası dahil (§5a); kalan `DEMO_CALISTIRMA.md` §8.4, P2P için `GET /api/p2p/olcum` |
+| Afetzedenin QR'sız bağlanması (EKSIKLER J-204) | QR'ı yalnız laptopun yanındaki saha ekibi okutabilir. Afetzede için: önce gerçek P2P anahtarı gömülmeli (yoksa sunucuya hiç bağlanmamış telefon zarf üretemez), sonra gömülü proje CA'sı ve sunucuyu kendiliğinden bulma |
 | Gösterimde hangi erişim noktası | Windows etkin noktası kaynak bağlantısız kapanıyor (§5a); ayrı modem ya da bir telefonun etkin noktası gerekir |
 
 ## 7. Bilinen küçük konular
