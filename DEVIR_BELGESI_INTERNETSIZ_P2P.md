@@ -1,7 +1,7 @@
 # Devir belgesi: internetsiz çalışma ve P2P
 
 **Tarih:** 9 Aralık 2026
-**Kimden:** Furkan (sunucu, web, güvenlik, ağ) · **Kime:** Deha (Android); ekip bilgi için
+**Kimden:** Furkan (sunucu, web, güvenlik, ağ) · **Kime:** Android tarafını yapan; ekip bilgi için. Deha meşgul olduğu için 9 Aralık'ta Android tarafını da Furkan devraldı (§4.7).
 **Dal:** `internetsiz-tamamlama` (UtBird'ün `feat/internetsiz-birlesik` dalının, b60b678, üstünde). Yerelde commit'li; **henüz push edilmedi.** Deha'nın kodu görebilmesi için push gerekiyor (bkz. §9).
 **Etiketler:** `[K]` kodda ve testte var · `[Ö]` ölçüldü · `[T]` tasarım/öneri · `[Y]` yapılmadı
 
@@ -18,7 +18,7 @@ Bu belge tek başına okunabilsin diye yazıldı. Ayrıntılar şu belgelerde:
 
 ## 1. Tek paragrafta
 
-İnternet kesilince **laptop sunucu olmaya devam ediyor**: telefonlar ve konsol laptopun Wi-Fi erişim noktasına bağlanıp SOS ve ihbar gönderiyor, koordinatör yerinde görüp ekip atıyor. Bunun üstüne **P2P** geliyor: laptopun menzili dışındaki telefonun SOS'u başka telefonlar üzerinden atlaya atlaya laptopa ulaşıyor; laptopun imzalı duyuruları da telefondan telefona yayılıyor. İnternet gelince laptop kayıtları merkeze gönderiyor. **Sunucu, web, güvenlik ve ağ tarafı hazır ve testten geçti. Android tarafının neredeyse tamamı yapılacak.** Hiçbir şey gerçek telefonla denenmedi.
+İnternet kesilince **laptop sunucu olmaya devam ediyor**: telefonlar ve konsol laptopun Wi-Fi erişim noktasına bağlanıp SOS ve ihbar gönderiyor, koordinatör yerinde görüp ekip atıyor. Bunun üstüne **P2P** geliyor: laptopun menzili dışındaki telefonun SOS'u başka telefonlar üzerinden atlaya atlaya laptopa ulaşıyor; laptopun imzalı duyuruları da telefondan telefona yayılıyor. İnternet gelince laptop kayıtları merkeze gönderiyor. **Sunucu, web, güvenlik ve ağ tarafı hazır ve testten geçti. Android tarafı 10 Aralık'ta kodlandı (Faz 1–5) ve emülatörde laptop sunucusuna karşı denendi; telefondan telefona taşıma iki gerçek telefonla henüz denenmedi.** Hiçbir şey gerçek telefonla denenmedi.
 
 ```
               (internet yok)                              internet gelince
@@ -37,7 +37,7 @@ Bu belge tek başına okunabilsin diye yazıldı. Ayrıntılar şu belgelerde:
 | **Web (konsol + afetzede sayfası)** | Hazır `[K]`, tarayıcıda denendi | P2P'li SOS konsolda ayrı görünüyor `[K]`; tarayıcı P2P yapamaz | — |
 | **Güvenlik** | Yerel HTTPS, kısıtlı CA, ağ koruması `[K]` | İmza + şifreleme + hız sınırı `[K]` | Android'in payı §4.4 |
 | **Ağ** | Bütün IP'ler + `.local` adı sertifikada `[K]`; 8 cihaz sınırı | Telefon menzili ölçülmedi | — |
-| **Android** | **Yapılacak** `[Y]` | **Yapılacak** `[Y]` | **Deha** |
+| **Android** | Kodda, emülatörde denendi `[K]` (Faz 1–4, A-10) | Kodda `[K]`: zarf, Keystore, sakla-ilet, teslim, duyuru emülatörde sunucuya karşı denendi; Nearby taşıması iki telefonla denenmedi `[Y]` | Deha |
 | **Gerçek cihazla deneme** | Yapılmadı | Yapılmadı (yalnız benzetim) | Herkes |
 | **Merkez sunucusu** | Kod var, kurulu merkez yok | — | Karar bekliyor |
 
@@ -89,13 +89,13 @@ Bu belge tek başına okunabilsin diye yazıldı. Ayrıntılar şu belgelerde:
 
 | Konu | Durum | Nerede |
 |---|---|---|
-| Sunucu adresi | Derlemeye gömülü (`BuildConfig.API_BASE_URL`); çalışırken değiştirilemiyor | `mobile/core/network/build.gradle.kts` |
+| Sunucu adresi | **9 Aralık, Faz 2:** canlı sunucu derlemeye gömülü; yerel sunucu QR ile eklenir, giriş ekranından ve Profil › Sunucu'dan seçilir | `core/network/.../sunucu/`, `feature/server/` |
 | Düz HTTP | Release'te kapalı — **doğru, kapalı kalmalı** | `app/src/main/res/xml/network_security_config.xml` |
 | İhbar kuyruğu | **Var** (Room + WorkManager + `Idempotency-Key`) — iyi temel | `sync/.../IncidentSyncWorker.kt` |
-| SOS | **Kuyruk yok, `Idempotency-Key` yok.** Gidemezse "112'yi arayın" diyor, kaydı saklamıyor | `SosViewModel.sendSos()`, `BackendSosService.send` |
+| SOS | **9 Aralık, Faz 1:** kuyruk (Room `sos_queue` + WorkManager), `Idempotency-Key`, durum/kişi/ihtiyaç/not, GPS yoksa mahalle. Emülatörde denendi (J-200) | `core/data/.../sos/SosKuyrugu.kt`, `sync/.../SosSyncWorker.kt`, `feature/sos/` |
 | SMS yedeği | **Var**: SOS ekranında konumlu hazır SMS (`smsto:`) | `SosScreen.kt` |
-| QR okuma, yerel CA, sunucu seçimi | Yok | — |
-| Bluetooth / Wi-Fi Direct / Nearby | Yok (kod ve izin yok) | — |
+| QR okuma, yerel CA, sunucu seçimi | **9 Aralık, Faz 2:** QR (kamera + metin yedeği), parmak izli CA güveni, sunucu başına oturum ve kuyruk, Wi-Fi bağlama, il paketi. Emülatörde laptop HTTPS sunucusuna karşı denendi (J-200); harita zemini (A-10) açık | `ParmakIziGuveni.kt`, `BackendClient.kt`, `IlPaketiDeposu.kt` |
+| Bluetooth / Wi-Fi Direct / Nearby | **10 Aralık, Faz 5:** Nearby Connections `P2P_CLUSTER`, izinler, kullanıcı anahtarı (varsayılan kapalı), uygulama ön plandayken. Emülatörde tarama/duyurma başladı; iki telefon arası denenmedi | `feature/p2p/YakinTasima.kt` |
 | SDK | minSdk 26, targetSdk 37 | `app/build.gradle.kts` |
 
 ### 4.2 Birinci öncelik: laptop sunucuya bağlanmak (P2P'den önce, P2P buna dayanıyor)
@@ -106,7 +106,7 @@ Sözleşme: `mobile/docs/BACKEND_INTEGRATION.md` "Yerel sunucu". Sunucu tarafı 
 |---|---|---|---|
 | 1 | **A-6 SOS kuyruğu** | İhbardaki Room + WorkManager desenini SOS'a uygula. `Idempotency-Key` SOS basışında **bir kez** üretilir, bütün denemelerde aynı kalır (biçim: 8–128 karakter, `[A-Za-z0-9._:-]`, ör. `sos-<uuid>`). 409 = aynı anahtar farklı gövde (hata), 200 + `tekrar: true` = zaten kayıtlı. Kuyruk en çok 72 saat tutar. | Uçak kipinde SOS → kuyrukta; Wi-Fi gelince konsolda **tek** SOS |
 | 2 | **A-1 QR okuyup yerel sunucu seçme** | QR: `{"tur":"quakemind-sunucu","s":1,"adresler":[…],"ca":"AA:BB:…"}`. `tur`/`s` bilinmiyorsa reddet. Adresleri sırayla `GET /api/hazir` ile dene, ilk yanıt vereni seç. | QR okutunca laptopa bağlanıyor |
-| 3 | **A-2 Yalnız o adresler için yerel CA'ya güven** | Sunucunun gönderdiği zincirin kökü QR'deki SHA-256 parmak iziyle eşleşmeli; standart doğrulama (Conscrypt) ad kısıtını kendisi uygular. **TLS denetimi hiçbir durumda kapatılmaz**, `trustAll` yok. Canlı sunucu sistem CA'larıyla kalır. | Yanlış parmak izli QR'de bağlantı **reddediliyor** |
+| 3 | **A-2 Yalnız o adresler için yerel CA'ya güven** | Sunucunun gönderdiği zincirin kökü QR'deki SHA-256 parmak iziyle eşleşmeli. **Ad kısıtına yaslanılmaz:** Java'nın standart doğrulaması güven çapasının ad kısıtını uygulamıyor (ölçüldü); sunucu sertifikasının SAN'ları ayrıca yerel mi diye denetlenir. **TLS denetimi hiçbir durumda kapatılmaz**, `trustAll` yok. Canlı sunucu sistem CA'larıyla kalır. | Yanlış parmak izli QR'de bağlantı **reddediliyor** |
 | 4 | **A-3 Sunucu seçimi ekranı** | "Canlı sunucu / Yerel sunucu (laptop)". Hangisine bağlı olduğu ekranda hep görünür. | — |
 | 5 | **A-4 Sunucu başına ayrı oturum** | Canlı sunucunun jetonu yerel sunucuya **asla** gitmez. Kuyruktaki her kayıt hangi sunucuya ait olduğunu bilir. Yerel sunucuda misafir giriş ya da yerel hesap. | Jeton sızıntısı testi |
 | 6 | **A-5 İsteği Wi-Fi ağına bağlama** | İnternetsiz Wi-Fi'da Android trafiği mobil veriye kaydırabilir. Yerel sunucu istekleri o Wi-Fi'a bağlanır (`Network.socketFactory` / `bindProcessToNetwork`). "Bağlı mı" denetimi internete değil sunucuya bakar. | Mobil veri açıkken bile laptopa gidiyor |
@@ -114,6 +114,8 @@ Sözleşme: `mobile/docs/BACKEND_INTEGRATION.md` "Yerel sunucu". Sunucu tarafı 
 | 8 | **A-8 İl paketi** | `GET /api/il-paketi/{kod}` → Room. Güncel mi diye `If-None-Match: "<surum>"` gönder; 304 gelirse indirme. | Uçak kipinde toplanma alanı ve hastane görünüyor |
 | 9 | **A-10 Harita** | Harita kütüphanesi karoları internetten çekiyor olabilir; internetsiz zemin boş kalabilir. Dene; gerekirse karolar laptoptan verilir (sunucuda karo vekili var). | — |
 | 10 | **A-7 SMS yedeği** | Zaten var; kuyruk gidemezse SOS ekranında öne çıkar. | — |
+
+**Faz 2 durumu (9 Aralık) `[K]`:** A-1…A-5, A-8, A-9 yapıldı; A-10 açık; A-7 Faz 1'de. Emülatörde (Android 36) `QUAKEMIND_INTERNETSIZ=1 QUAKEMIND_TLS=1` sunucusuna karşı `[Ö]`: QR metniyle eklenen sunucu parmak iziyle doğrulanıp bağlandı, şerit çıktı; yerel hesapla giriş; SOS laptoptaki veritabanına düştü (tek kayıt); Gaziantep paketi indi (772 toplanma, 660 hizmet), "Güncelle" 304 ile "zaten güncel"; canlıya geçince canlının kendi oturumu, yerele dönünce giriş istemeden yerel hesap; sunucunun internetsiz 503'ü başlıkla geliyor. **Denenmedi:** kamerayla QR okuma (emülatör kamerası), mobil veri açıkken Wi-Fi bağlama ve `.local` çözümü (gerçek telefon ister), harita zemininin internetsiz hâli. Ayrıntı `mobile/docs/BACKEND_INTEGRATION.md` "Android'deki karşılığı".
 
 ### 4.3 İkinci öncelik: P2P (telefondan telefona)
 
@@ -131,6 +133,14 @@ Sözleşme: **`mobile/docs/P2P_SOZLESMESI.md`** (bağlayıcı). Sunucu tarafı h
 | 8 | **A-P8 Duyuru** | `GET /api/p2p/duyurular`; yalnız gömülü **duyuru** anahtarıyla doğrulananı göster ve yay; `son` geçince sil. `kutu` tamsayı mikroderece. |
 | 9 | **A-P9/A-P10 Pil ve izinler** | Android 12+: `BLUETOOTH_SCAN/ADVERTISE/CONNECT`; 13+: `NEARBY_WIFI_DEVICES`. İzin reddedilirse uygulama P2P'siz çalışmaya devam eder. Pil %20 altında yalnız kendi zarfını taşı. |
 | 10 | **A-P11 Kullanıcıya gösterim** | "SOS'un 2 telefona iletildi, henüz merkeze ulaşmadı" ile "Merkeze ulaştı" ayrı. "Ulaştı" yalnız sunucu `kabul` dedikten sonra. |
+
+**Durum (10 Aralık, Faz 5):** 1–10 kodda. Kanıt:
+- Test vektörü Kotlin'de doğrulandı ve açıldı; Kotlin'in ürettiği zarfı Python referansı (`p2p_zarf.zarf_dogrula` + `sifre_coz`) kabul etti `[Ö]` (`core/network/src/test/.../p2p/P2pKriptoTest.kt`).
+- Sakla-ilet kuralları ve üç telefonlu zincir sahte taşımayla sınandı (`core/data/src/test/.../p2p/P2pDeposuTest.kt`, 11 test).
+- Emülatörde, laptop HTTPS sunucusuna karşı `[Ö]`: Keystore anahtarıyla cihaz kaydı (`POST /api/p2p/cihaz` 200); başka telefondan gelmiş gibi konan "DENEME" zarfı `aktar` ile teslim edildi, sunucuda `kanal=p2p` SOS açıldı, telefonda `kabul` + aynı kayıt no; koordinatörün imzalı duyurusu telefonda doğrulanıp Ana Sayfa'da göründü; bağlantısız SOS'ta kendi zarfı üretildi, ağ gelince SOS doğrudan gitti ve zarf ikinci kez teslim edilmedi.
+- Tasarım kararları `[T]`: kendi SOS zarfı sunucuya bu telefondan teslim edilmez (SOS kuyruğu gönderir; iki kayıt açılmasın), yalnız başka telefonlara verilir. `red` alan zarf silinmez, yayılmaz; 72 sa sonra budanır (aynı `mid` yeniden alınmasın). Bir karşılaşmada en çok 200 zarf. Taşıma yalnız uygulama ön plandayken; arka plan hizmeti yok.
+- Gömülü anahtar listesi **boş** (§8 kararı bekleniyor): telefon anahtarları ilk bağlandığı sunucudan alır ve saklar; hiç bağlanmamış telefon zarf üretemez, SOS ekranında yazar.
+- Yapılmadı `[Y]`: iki-üç gerçek telefonla menzil ve teslim ölçümü; arka planda taşıma.
 
 **Anahtarlar hakkında önemli:** Gerçek proje anahtarı (alıcı + duyuru) **henüz üretilmedi**. Geliştirme için kendi laptopunda `python backend/araclar_p2p_anahtar.py uret` ile geliştirme anahtarı üret, açık anahtarları `python backend/araclar_p2p_anahtar.py acik --json` ile al ve uygulamaya geliştirme anahtarı olarak göm. Teslimden önce gerçek anahtar bir kez üretilip bütün laptoplara (`disari`/`ice`) kurulacak ve uygulamaya gömülecek (karar §8). Özel anahtar dosyası **asla** depoya, sohbete, e-postaya girmez.
 
@@ -150,6 +160,43 @@ Sözleşme: **`mobile/docs/P2P_SOZLESMESI.md`** (bağlayıcı). Sunucu tarafı h
 
 ---
 
+### 4.6 Eski görev listesi: "QuakeMind mobil–web uyum görevleri" (25 Kasım 2026)
+
+Ekip içi bir belge; 14 görev, `main` 48aeae7 üzerinden kod okunarak yazılmış. Bugünkü kodla (9 Aralık) karşılaştırdım:
+
+| No | Görev | Öncelik | Bugün | Ne gördüm |
+|---|---|---|---|---|
+| G-01 | Fotoğraf analizini ihbara bağla | Yüksek | **Kapandı (Faz 3)** | Model seçimi, "İhbar olarak gönder", 410/409 ayrı; emülatörde sunucu kaydında doğrulandı |
+| G-02 | Metin analizini ihbara bağla, kategori eşlemesi | Yüksek | **Kapandı (Faz 3)** | "Metni incelet", `analizId`, metindeki adres, dört kategori tam eşleşme; kuyrukta 410 → incelemesiz |
+| G-03 | Geçici şifre değiştirme ekranı | Yüksek | **Kapandı (Faz 1)** | Zorunlu şifre ekranı + profilde isteğe bağlı; emülatörde denendi |
+| G-04 | Canlı kamerada cihaz üstü tespit (TFLite) | Yüksek | **Ertelendi (10 Aralık, teslimden sonra)** | Kod yok; afet anında hayati değil, fotoğraf incelemesi sunucuda çalışıyor. Modeller (`catlak.pt` 1 sınıf, `bina.pt` 3 sınıf, 640 px) incelendi; dağıtım, hedef cihaz ve nicemleme/doğruluk kararları `mobile/docs/G04_CANLI_KAMERA_KARARLARI.md` |
+| G-05 | Mobil ihbar alanları konsolda | Yüksek | **Kapandı** | Konsolda "Bildirilen kategori/aciliyet/mahsur/yaralı" satırları var (`ihbarParcalari.tsx`) |
+| G-06 | Bildirim önemi ve zaman biçimi | Orta | **Kapandı (Faz 1)** | `acil` → kritik; saatler Türkiye saatiyle |
+| G-07 | Saha ekibi görev ekranı | Orta | **Kapandı (Faz 4)** | Ekibim: adım düğmeleri, iptal nedeni, ekran açıkken konum paylaşımı; emülatörde sunucuda doğrulandı |
+| G-08 | Afetzedenin kendi çağrı/ihbar takibi | Orta | **Kapandı (Faz 4)** | Bildirimlerim: durum, gelen ekip, yer ve tahmini varış |
+| G-09 | SOS içeriği ve mahalle yedeği | Orta | **Kapandı (Faz 1)** | A-6 ile birlikte; emülatörde denendi |
+| G-10 | Çevredeki tehlike katmanı | Orta | **Kapandı (Faz 4)** | `/api/afetzede/cevre`; kapalı yol ve hasar bölgesi, kaynaklı efsane; eski servis kaldırıldı |
+| G-11 | Rota: haritadan hedef, çizgi, adımlar | Orta | **Kapandı (Faz 4)** | Cihaz konumundan, yakın yer ya da haritadan hedef; çizgi ve adımlar; 404'te isteğe bağlı sokak rotası |
+| G-12 | İhtiyaç türleri ve kişi sayısı | Orta | **Kapandı (Faz 3)** | Ayrı sekme, altı ihtiyaçtan çoklu seçim, `kisiSayisi` |
+| G-13 | Canlı akış (SSE) | Düşük | **Kapandı (Faz 4)** | Ön plandayken `/api/live`; listeler olayla tazelenir, yoklama yok |
+| G-14 | Belgeleri koda uydur | Düşük | **Kapandı (10 Aralık)** | `mobile/README.md` özellik listesi koda göre (düdük/flaşör Android'de yok, P2P ve internetsiz eklendi); eski web yorumu `/api/road_damage/gorsel/{id}/{ad}` |
+
+### 4.7 Birleşik mobil iş sırası `[T]`
+
+Devir belgesindeki A-/A-P maddeleriyle eski listedeki G- maddeleri tek sırada. Ölçüt: önce afet anında hayati olan ve başka işin dayandığı.
+
+| Faz | İçerik | Neden bu sırada |
+|---|---|---|
+| 1 ✅ | **A-6 + G-09** SOS kuyruğu, `Idempotency-Key`, durum/kişi/not, mahalle yedeği · **G-03** şifre değiştirme · **G-06** önem ve saat · **A-7** SMS (mahalle adı da yazılıyor) | **9 Aralık'ta bitti**, emülatörde denendi; ayrıntı EKSIKLER J-200 |
+| 2 ✅ | **A-1…A-5, A-9** QR, yerel CA, sunucu seçimi, oturum ayrımı, Wi-Fi bağlama, 503 · **A-8** il paketi · **A-10** harita zemini | **9 Aralık'ta bitti**; A-10 **10 Aralık'ta**: yerel sunucudayken zemin `/api/altlik` paketinden telefonda çiziliyor, emülatörde denendi; §4.2 sonundaki not |
+| 3 ✅ | **G-01, G-02, G-12** fotoğraf/metin/ihtiyaç ihbarı konsola tam ulaşsın | **9 Aralık'ta bitti**, emülatörde denendi (J-200). Yolda bulunan: açılışta oturum geri yüklenmiyor (J-201) |
+| 4 ✅ | **G-07, G-08, G-13, G-10, G-11** ekip görevi, takip, SSE, tehlike, rota · **J-201** açılışta oturum | **10 Aralık'ta bitti**, emülatörde laptop HTTPS sunucusuna karşı uçtan uca denendi (J-200) |
+| 5 ✅ | **A-P1…A-P11** P2P (önce test vektörü) | **10 Aralık'ta kodlandı**; vektör ve emülatör denemesi §4.3 sonunda. İki telefonla deneme yapılmadı |
+| 6 ⏸ | **G-04** canlı kamera (TFLite) | **Ertelendi (10 Aralık, teslimden sonra).** Açılınca verilecek kararlar: `mobile/docs/G04_CANLI_KAMERA_KARARLARI.md` (dağıtım, hedef cihaz, nicemleme ve doğruluk ölçümü) |
+| — ✅ | **G-14** belgeler | 10 Aralık |
+
+**Deneme ortamı (bu laptop):** Android Studio JDK 21, SDK 36/37, AVD `qm_test` (Android 36, Play Store); bağlı telefon yok. Taban `[Ö]`: `./gradlew :app:assembleDebug testDebugUnitTest` temiz derleniyor (ilk derleme 3 dk 26 sn, APK 27 MB), birim testi 19 → 43 (Faz 1) → 61 (Faz 2) → 72 (Faz 3) → 88 (Faz 4) → 116 (A-10 + Faz 5), hepsi geçiyor. Emülatörde derleme, birim testi ve ekran akışları sınanabilir; **QR kamerası, Wi-Fi bağlama, BLE/Nearby gerçek telefon ister.**
+
 ## 5. Uç noktaları (Android'in kullanacağı)
 
 | Uç | Oturum | Ne için |
@@ -159,6 +206,12 @@ Sözleşme: **`mobile/docs/P2P_SOZLESMESI.md`** (bağlayıcı). Sunucu tarafı h
 | `POST /api/sos` + `Idempotency-Key` | var | SOS (kuyruktan tekrar güvenli) |
 | `GET /api/il-paketi/iller`, `GET /api/il-paketi/{kod}` | var | İl paketi; `ETag`/304 |
 | `GET /api/oturum/ben` | var | Kullanıcı id (cihaz kaydı imzası için) |
+| `GET /api/live` | yenileme çerezi | Canlı akış (G-13); yalnız ön plandayken |
+| `GET /api/sos?baslangic=`, `GET /api/ihbarlar?baslangic=` | var | Bildirimlerim (G-08); afetzede yalnız kendisininkini alır |
+| `GET /api/ekibim`, `POST /api/gorevler/{id}/durum`, `POST /api/ekipler/{id}/konum` | saha ve üstü | Ekibim (G-07) |
+| `GET /api/afetzede/cevre` | var | Tehlike katmanı (G-10) |
+| `POST /api/afetzede/rota`, `POST /api/afetzede/sokak-rotasi` | var | Rota (G-11); sokak rotası dış servis, internetsiz 503 |
+| `GET /api/altlik`, `GET /api/altlik/{bolge}` | var | Harita zemini paketi (A-10); yerel sunucuda telefon diske indirir ve karoları kendisi çizer |
 | `POST /api/p2p/aktar` | var (misafir olabilir) | Taşınan zarfları teslim |
 | `POST /api/p2p/cihaz` | var | Cihaz anahtarını hesaba bağla |
 | `GET /api/p2p/anahtarlar` | yok | Alıcı ve duyuru açık anahtarları |
@@ -211,7 +264,7 @@ Fotoğraf P2P ile taşınmaz · "Güvendeyim" P2P'de yok · Yazılı ihbar P2P'd
 1. **Furkan:** dalı push (Deha'nın kodu görmesi için), PR.
 2. **Deha:** §4.2 sıra 1–6 (SOS kuyruğu, QR, CA güveni, oturum ayrımı, ağ bağlama).
 3. **Birlikte:** gerçek telefonlarla S1 protokolü; sonuçlar `DEMO_CALISTIRMA.md` §8.4 tablosuna.
-4. **Deha:** P2P test vektörü → cihaz anahtarı → zarf → sakla-ilet → Nearby.
+4. ~~**Deha:** P2P test vektörü → cihaz anahtarı → zarf → sakla-ilet → Nearby.~~ 10 Aralık'ta kodlandı (§4.3 sonu).
 5. **Birlikte:** iki-üç telefonla P2P menzil ve teslim ölçümü (`GET /api/p2p/olcum`).
 
 ## 10. Dosya haritası (bu işte eklenen/değişen)

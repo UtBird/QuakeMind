@@ -8,6 +8,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.SupportAgent
 import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.Person
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.Dns
+import androidx.compose.material.icons.outlined.DownloadForOffline
 import androidx.compose.material.icons.outlined.DarkMode
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
@@ -30,6 +33,11 @@ fun ProfileScreen(
     onBack: (() -> Unit)? = null,
     darkTheme: Boolean = false,
     onDarkThemeChange: ((Boolean) -> Unit)? = null,
+    onChangePassword: (() -> Unit)? = null,
+    onServer: (() -> Unit)? = null,
+    onProvincePackage: (() -> Unit)? = null,
+    onLogout: (() -> Unit)? = null,
+    serverName: String = "",
 ) {
     val session = state.session
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).statusBarsPadding()) {
@@ -81,6 +89,56 @@ fun ProfileScreen(
                     }
                 }
             }
+            if (onServer != null) {
+                item(key = "server", contentType = "action") {
+                    QuakeCard(onClick = onServer) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Icon(Icons.Outlined.Dns, null, tint = AfetAccent)
+                            Column(Modifier.weight(1f)) {
+                                Text("Sunucu", style = MaterialTheme.typography.titleMedium)
+                                Text(serverName.ifBlank { "Canlı sunucu" }, style = MaterialTheme.typography.bodyMedium, color = Zinc500)
+                                Text("İnternet yokken laptopa QR ile bağlan", style = MaterialTheme.typography.bodySmall, color = Zinc500)
+                            }
+                            Icon(Icons.Outlined.ChevronRight, null)
+                        }
+                    }
+                }
+            }
+            if (onProvincePackage != null) {
+                item(key = "province_package", contentType = "action") {
+                    QuakeCard(onClick = onProvincePackage) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Icon(Icons.Outlined.DownloadForOffline, null, tint = AfetAccent)
+                            Column(Modifier.weight(1f)) {
+                                Text("Çevrimdışı il paketi", style = MaterialTheme.typography.titleMedium)
+                                Text("İnternet yokken toplanma alanları ve yakın hizmetler", style = MaterialTheme.typography.bodyMedium, color = Zinc500)
+                            }
+                            Icon(Icons.Outlined.ChevronRight, null)
+                        }
+                    }
+                }
+            }
+            if (onChangePassword != null && session != null && !session.isGuest && session.userId.isNotBlank()) {
+                item(key = "password", contentType = "action") {
+                    QuakeCard(onClick = onChangePassword) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Icon(Icons.Outlined.Lock, null, tint = AfetAccent)
+                            Column(Modifier.weight(1f)) {
+                                Text("Şifre değiştir", style = MaterialTheme.typography.titleMedium)
+                                Text("Diğer cihazlardaki oturumlar kapanır", style = MaterialTheme.typography.bodyMedium, color = Zinc500)
+                            }
+                            Icon(Icons.Outlined.ChevronRight, null)
+                        }
+                    }
+                }
+            }
+            if (onLogout != null && session != null && session.userId.isNotBlank()) {
+                item(key = "logout", contentType = "action") {
+                    androidx.compose.material3.OutlinedButton(onClick = onLogout, modifier = Modifier.fillMaxWidth()) {
+                        Text(if (session.isGuest) "Misafir oturumunu kapat" else "Çıkış yap")
+                    }
+                }
+            }
             if (session?.capabilities?.contains("operations.view") == true) {
                 item(key = "operations", contentType = "action") {
                     QuakeCard(onClick = onOperations) {
@@ -98,7 +156,7 @@ fun ProfileScreen(
             item(key = "offline_information", contentType = "information") {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Bağlantı kesildiğinde", style = MaterialTheme.typography.titleMedium)
-                    Text("İhbarların cihazında tutulur. İnternet bağlantısı sağlandığında gönderim yeniden denenir. Yerel kayıt, sunucu onayı veya ekip görevlendirmesi anlamına gelmez.",
+                    Text("SOS ve ihbarların cihazında tutulur. Bağlantı sağlandığında gönderim kendiliğinden yeniden denenir; aynı kayıt iki kez açılmaz. Yerel kayıt, sunucu onayı veya ekip görevlendirmesi anlamına gelmez.",
                         style = MaterialTheme.typography.bodyMedium, color = Zinc500)
                     HorizontalDivider(Modifier.padding(vertical = 12.dp), color = Zinc200)
                     Text("Hayati tehlikede 112", style = MaterialTheme.typography.titleMedium)

@@ -100,7 +100,7 @@ export interface RoadDamageResponse {
   satelliteSource: string;
   satelliteTileUrl: string;
   satelliteAttribution?: string;
-  // J-18: bunlar artik B64 data URI degil, /api/road_damage/image/{id}/{kind}
+  // J-18: bunlar artik B64 data URI degil, /api/road_damage/gorsel/{id}/{ad}
   // ikili endpoint'ine goreli URL (bkz. api.ts::getRoadDamageStatus, mutlak
   // URL'e API_BASE_URL ile cevrilir).
   imageOriginalUrl?: string;

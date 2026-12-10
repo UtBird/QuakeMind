@@ -10,6 +10,7 @@ import com.quakemind.feature.location.rememberDeviceLocationRequest
 @Composable
 fun ReportRoute(
     onBack: () -> Unit,
+    onPhoto: (() -> Unit)? = null,
     viewModel: ReportViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -43,5 +44,38 @@ fun ReportRoute(
             )
         },
         onBack = onBack,
+        analysis = state.analysis,
+        analysisFresh = state.analysisFresh,
+        isAnalyzing = state.isAnalyzing,
+        analysisError = state.analysisError,
+        onAnalyze = viewModel::analyze,
+        onDescriptionChange = viewModel::changeText,
+        onSubmitTextLocation = { desc, type, urg, people, injured ->
+            viewModel.submitIncident(
+                description = desc,
+                type = type,
+                urgency = urg,
+                peopleCount = people,
+                injuredCount = injured,
+                locationSource = "metin",
+            )
+        },
+        onSubmitNeed = { needs, people, note, location, fix ->
+            viewModel.submitNeed(
+                needs = needs,
+                peopleCount = people,
+                note = note,
+                location = location,
+                locationSource = if (fix == null) "manuel" else "gps",
+                locationAccuracyMetres = fix?.accuracyMetres,
+            )
+        },
+        onPhoto = onPhoto,
+        successNote = when {
+            state.lastTrackingCode == null -> null
+            state.sentKind == "ihtiyac" -> "Talebin cihaza kaydedildi; bağlantı varsa hemen gönderilir. Sunucuya ulaştığı henüz doğrulanmadı."
+            state.sentWithAnalysis -> "İhbar metin incelemesiyle birlikte gönderime alındı. Sunucuya ulaştığı henüz doğrulanmadı."
+            else -> "İhbar cihaza kaydedildi; metin incelenemedi, incelemesiz gidecek. Sunucuya ulaştığı henüz doğrulanmadı."
+        },
     )
 }

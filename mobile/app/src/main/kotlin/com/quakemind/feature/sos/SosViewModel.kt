@@ -13,7 +13,23 @@ import android.os.Looper
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.quakemind.core.model.GeoPoint
-import com.quakemind.core.network.api.SosService
+import com.quakemind.core.data.sos.SosDenemesi
+import com.quakemind.core.data.sos.SosKuyrugu
+import com.quakemind.core.data.sos.YerDeposu
+import com.quakemind.core.data.sos.Yerler
+import com.quakemind.core.data.sos.yerAra
+import com.quakemind.core.model.Ihtiyac
+import com.quakemind.core.model.SecilebilirYer
+import com.quakemind.core.model.SosDurumu
+import com.quakemind.core.model.SosIstegi
+import com.quakemind.core.model.SosKaydi
+import com.quakemind.core.model.SosKonumKaynagi
+import com.quakemind.core.model.SosKuyrukDurumu
+import com.quakemind.core.network.monitor.NetworkMonitor
+import com.quakemind.sync.scheduler.SyncScheduler
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filter
+import kotlin.math.roundToInt
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
@@ -31,21 +47,103 @@ data class SosUiState(
     val accuracyMeters: Float? = null,
     val locationTimeMillis: Long? = null,
     val isLocating: Boolean = false,
+    /** GPS yoksa seçilen yer (G-09). GPS konumu alınınca temizlenir. */
+    val selectedPlace: SecilebilirYer? = null,
+    val status: SosDurumu? = null,
+    val peopleCount: Int = 1,
+    val needs: Set<Ihtiyac> = emptySet(),
+    val note: String = "",
     val isSending: Boolean = false,
-    val serverId: String? = null,
+    /** Bu hesabın son SOS'u (kuyruktan): bekliyor, gönderildi ya da reddedildi. */
+    val lastSos: SosKaydi? = null,
+    /** Son SOS'un P2P zarfı varsa verildiği telefon sayısı (A-P11); zarf yoksa null. */
+    val p2pIletilen: Int? = null,
+    /** Bekleyen SOS için P2P zarfı üretilemedi: telefon hiç sunucuya bağlanmadı, proje anahtarı yok. */
+    val p2pAnahtarYok: Boolean = false,
     val error: String? = null,
-)
+    val places: Yerler? = null,
+    val placesLoading: Boolean = false,
+    val placeQuery: String = "",
+) {
+    val placeResults: List<SecilebilirYer>
+        get() = places?.liste?.let { yerAra(it, placeQuery, sinir = 20) }.orEmpty()
+    val hasLocation: Boolean get() = location != null || selectedPlace != null
+
+    /** Gösterilecek son SOS: bekleyen hep, sonuçlanmış olan 24 saat. */
+    val visibleSos: SosKaydi?
+        get() = lastSos?.takeIf {
+            it.durum == SosKuyrukDurumu.BEKLIYOR || it.durum == SosKuyrukDurumu.GONDERILIYOR ||
+                System.currentTimeMillis() - it.olusturma < 24L * 60 * 60 * 1000
+        }
+}
 
 @HiltViewModel
 class SosViewModel @Inject constructor(
     @ApplicationContext private val context: Context,
-    private val sosService: SosService,
+    private val queue: SosKuyrugu,
+    private val placeStore: YerDeposu,
+    private val syncScheduler: SyncScheduler,
+    networkMonitor: NetworkMonitor,
+    private val p2p: com.quakemind.core.data.p2p.P2pDeposu,
 ) : ViewModel() {
     private val _state = MutableStateFlow(SosUiState())
     val state = _state.asStateFlow()
 
+    /** Basıldığında GPS eskiydi: yeni konum gelince SOS kendiliğinden gider. */
+    private var sendAfterLocating = false
+
+    init {
+        viewModelScope.launch {
+            queue.izle().collect { list ->
+                val son = list.firstOrNull()
+                _state.update { it.copy(lastSos = son) }
+                // Doğrudan gitti: bu telefon zarfını teslim etmez (yine de yayılabilir).
+                if (son != null && son.durum != SosKuyrukDurumu.BEKLIYOR && son.durum != SosKuyrukDurumu.GONDERILIYOR) {
+                    runCatching { p2p.sosDogrudanGitti(son.yerelId) }
+                }
+            }
+        }
+        viewModelScope.launch {
+            kotlinx.coroutines.flow.combine(queue.izle(), p2p.kendiZarflari()) { liste, zarflar ->
+                val son = liste.firstOrNull()
+                zarflar.firstOrNull { it.sosYerelId != null && it.sosYerelId == son?.yerelId }?.iletilen
+            }.collect { n -> _state.update { it.copy(p2pIletilen = n) } }
+        }
+        // Bağlantı gelince bekleyen SOS hemen gider; işçiyi beklemez. Yoklama değil, olay.
+        viewModelScope.launch {
+            networkMonitor.isOnline.distinctUntilChanged().filter { it }.collect { flushQueue() }
+        }
+    }
+
+    fun selectStatus(status: SosDurumu) =
+        _state.update { it.copy(status = if (it.status == status) null else status) }
+
+    fun changePeople(delta: Int) =
+        _state.update { it.copy(peopleCount = (it.peopleCount + delta).coerceIn(1, 500)) }
+
+    fun toggleNeed(need: Ihtiyac) =
+        _state.update { it.copy(needs = if (need in it.needs) it.needs - need else it.needs + need) }
+
+    fun changeNote(text: String) = _state.update { it.copy(note = text.take(500)) }
+
+    fun changePlaceQuery(text: String) = _state.update { it.copy(placeQuery = text.take(60)) }
+
+    fun selectPlace(place: SecilebilirYer?) = _state.update {
+        it.copy(selectedPlace = place, placeQuery = "", error = null)
+    }
+
+    /** GPS alınamazsa mahalle listesi (telefondaki kopya da olur). */
+    fun loadPlaces() {
+        if (_state.value.placesLoading || _state.value.places?.kaynak == Yerler.Kaynak.SUNUCU) return
+        viewModelScope.launch {
+            _state.update { it.copy(placesLoading = true) }
+            val places = placeStore.yerler()
+            _state.update { it.copy(places = places, placesLoading = false) }
+        }
+    }
+
     fun requestCurrentLocation() {
-        if (_state.value.isLocating || _state.value.isSending || _state.value.serverId != null) return
+        if (_state.value.isLocating || _state.value.isSending) return
         viewModelScope.launch {
             _state.update { it.copy(isLocating = true, location = null, locationTimeMillis = null, error = null) }
             try {
@@ -60,47 +158,116 @@ class SosViewModel @Inject constructor(
                         location = GeoPoint(location.latitude, location.longitude),
                         accuracyMeters = if (location.hasAccuracy()) location.accuracy else null,
                         locationTimeMillis = location.time,
+                        selectedPlace = null,
                         isLocating = false,
                         error = null,
                     )
                 }
+                if (sendAfterLocating) {
+                    sendAfterLocating = false
+                    sendSos()
+                }
             } catch (cancel: CancellationException) {
+                sendAfterLocating = false
                 _state.update { it.copy(isLocating = false) }
                 throw cancel
             } catch (_: Exception) {
+                sendAfterLocating = false
                 _state.update {
-                    it.copy(isLocating = false, error = "Güncel konum alınamadı. Konum iznini ve GPS'i kontrol edin; acil durumda 112'yi arayın.")
+                    it.copy(
+                        isLocating = false,
+                        error = "Güncel konum alınamadı. Mahalleni seçerek de SOS gönderebilirsin; hayati tehlikede 112'yi ara.",
+                    )
                 }
+                loadPlaces()
             }
         }
     }
 
     fun sendSos() {
         val snapshot = _state.value
-        val point = snapshot.location ?: return
-        val measuredAt = snapshot.locationTimeMillis ?: return
-        if (snapshot.serverId != null || snapshot.isSending) return
-        if (System.currentTimeMillis() - measuredAt > 120_000) {
-            _state.update { it.copy(error = "Konum güncelliğini yitirdi; SOS göndermeden önce konumu yenileyin.", location = null) }
-            return
-        }
+        if (snapshot.isSending) return
+        val request = buildRequest(snapshot) ?: return
         viewModelScope.launch {
             _state.update { it.copy(isSending = true, error = null) }
             try {
-                val serverId = sosService.send(location = point, priority = "kritik")
-                _state.update { it.copy(isSending = false, serverId = serverId) }
+                val result = queue.bas(request)
+                if (result is SosDenemesi.Bekliyor) {
+                    syncScheduler.scheduleSosSync()
+                    // A-P3: sunucuya ulaşamadı; yakındaki telefonlara verilecek imzalı, şifreli zarf.
+                    val yuk = com.quakemind.core.data.p2p.sosYuku(
+                        lat = request.lat, lon = request.lon, oncelik = request.oncelik, durumSecildi = request.durumSecildi,
+                        konumZamani = if (request.konumKaynagi == SosKonumKaynagi.GPS.kod) snapshot.locationTimeMillis else null,
+                        konumDogrulukM = request.konumDogrulukM, metin = request.metin, kisiSayisi = request.kisiSayisi,
+                        ihtiyaclar = request.ihtiyaclar,
+                    )
+                    val zarf = runCatching { p2p.kendiZarfi("sos", yuk, result.kayit.yerelId) }.getOrNull()
+                    _state.update { it.copy(p2pAnahtarYok = zarf == null) }
+                }
+                _state.update { it.copy(isSending = false) }
             } catch (cancel: CancellationException) {
                 _state.update { it.copy(isSending = false) }
                 throw cancel
-            } catch (_: Exception) {
+            } catch (e: Exception) {
                 _state.update {
-                    it.copy(
-                        isSending = false,
-                        error = "Sunucudan SOS kayıt onayı alınamadı. 112'yi arayın veya SMS hazırlayın.",
-                    )
+                    it.copy(isSending = false, error = e.message ?: "SOS kaydedilemedi. 112'yi arayın veya SMS hazırlayın.")
                 }
             }
         }
+    }
+
+    /** Bekleyen SOS'u şimdi dener (ekrandaki "Şimdi dene"). */
+    fun retryNow() {
+        viewModelScope.launch { flushQueue() }
+    }
+
+    /** Gönderilmemiş SOS'tan vazgeçer. Gönderilmiş SOS sunucuda kalır. */
+    fun cancelPending(localId: String) {
+        viewModelScope.launch { queue.sil(localId) }
+    }
+
+    private suspend fun flushQueue() {
+        try {
+            if (queue.bekleyenleriGonder()) syncScheduler.scheduleSosSync()
+        } catch (cancel: CancellationException) {
+            throw cancel
+        } catch (_: Exception) {
+            syncScheduler.scheduleSosSync()
+        }
+    }
+
+    private fun buildRequest(snapshot: SosUiState): SosIstegi? {
+        val gps = snapshot.location
+        val place = snapshot.selectedPlace
+        val status = snapshot.status
+        val common = { lat: Double, lon: Double, source: SosKonumKaynagi, accuracy: Int?, placeName: String? ->
+            SosIstegi(
+                lat = lat,
+                lon = lon,
+                oncelik = status?.oncelik ?: SosDurumu.MAHSUR.oncelik,
+                durumSecildi = status != null,
+                konumKaynagi = source.kod,
+                konumDogrulukM = accuracy,
+                mahalle = placeName,
+                kisiSayisi = snapshot.peopleCount,
+                ihtiyaclar = snapshot.needs.map { it.kod }.sorted(),
+                metin = snapshot.note.trim().ifBlank { null },
+            )
+        }
+        if (gps != null) {
+            val measuredAt = snapshot.locationTimeMillis ?: return null
+            if (System.currentTimeMillis() - measuredAt > 120_000) {
+                // Eski konumla gönderilmez; konum yenilenir ve SOS ardından kendiliğinden gider.
+                _state.update { it.copy(error = "Konum 2 dakikadan eski; yenileniyor, ardından SOS gönderilecek.") }
+                sendAfterLocating = true
+                requestCurrentLocation()
+                return null
+            }
+            return common(gps.latitude, gps.longitude, SosKonumKaynagi.GPS, snapshot.accuracyMeters?.roundToInt(), null)
+        }
+        if (place != null) return common(place.lat, place.lon, SosKonumKaynagi.MAHALLE, null, place.ad)
+        _state.update { it.copy(error = "SOS için konum gerekli: GPS konumunu al ya da mahalleni seç.") }
+        return null
     }
 
     @SuppressLint("MissingPermission")

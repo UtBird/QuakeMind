@@ -117,12 +117,55 @@ yanıtındaki `qr` alanıdır:
   taşımalı, adres sertifikanın SAN listesinde olmalı. Sistem CA'ları bu adreslere uygulanmaz;
   canlı sunucu bugünkü gibi sistem CA'larıyla kalır. TLS denetimi hiçbir durumda kapatılmaz.
 - Yerel CA ad kısıtı (Name Constraints, kritik) taşır: yalnız yerel adlar ve özel IP aralıkları.
-  Android'in standart zincir doğrulaması (Conscrypt) bunu uygular; uygulamanın ayrıca yapacağı bir
-  şey yok, yalnız doğrulamayı kendi elle yazılmış denetimiyle değiştirmemeli.
+  **Ama istemci buna yaslanamaz (9 Aralık, ölçüldü):** Java'nın standart PKIX doğrulayıcısı güven
+  çapası olan CA'nın kendi ad kısıtını uygulamıyor (RFC 5280'de isteğe bağlı); CA'yla `8.8.8.8`
+  için imzalanmış sertifika JVM'de kabul edildi. Android'de (Conscrypt) ayrıca ölçülmedi. Bu
+  yüzden uygulama standart doğrulamadan sonra sunucu sertifikasının bütün SAN adlarının yerel
+  olduğunu kendisi denetler (`ParmakIziGuveni.adlariDenetle`); standart doğrulamanın yerine değil,
+  ardından.
 - `ca` `null` ise sunucu HTTP'dedir (`QUAKEMIND_TLS=1` değil); release uygulama bağlanmaz.
 - QR parola ya da jeton taşımaz. Oturum, yerel sunucuda ayrıca açılır (misafir ya da giriş);
   canlı sunucunun jetonu yerel sunucuya gönderilmez, kuyruktaki kayıt hangi sunucuya ait
   olduğunu bilir.
+
+### Android'deki karşılığı (9 Aralık 2026, Faz 2, J-200) `[K]`
+
+| Sözleşme | Kod |
+|---|---|
+| QR çözme ve doğrulama (`tur`, `s`, `ca`, en çok 4 adres; yalnız `https`, yol/kullanıcı bilgisi yok, yalnız yerel ad ya da özel IP; ad çözümlemesi yapılmaz) | `core/network/.../sunucu/SunucuProfili.kt` (`QrCozucu`) |
+| Kamera ile QR (CameraX + ZXing, Play Hizmetleri gerekmez) ve "QR metnini yapıştır" yedeği | `app/.../feature/server/QrTarayici.kt`, `ServerScreen.kt` |
+| Yalnız parmak izli CA'ya güven + SAN denetimi; canlı sunucu sistem CA'larıyla | `ParmakIziGuveni.kt`, `BackendClient.clientFor` |
+| Adresleri sırayla `GET /api/hazir` ile yoklama, yanıt vereni seçme | `BackendClient.probe` |
+| Sunucu başına oturum (ayrı `SharedPreferences`), kuyruk kaydında sunucu kimliği (Room şema 5: `incident_queue.sunucuId`, `sos_queue.sunucu`) | `BackendClient`, `SosKuyrugu`, `IncidentSyncWorker` |
+| Wi-Fi'a bağlama (internet yeteneği aranmadan Wi-Fi ağı; soket ve DNS o ağdan) | `YerelAg.kt`, `BackendClient.clientFor` |
+| 503 + `X-QuakeMind-Internetsiz` → "Bu özellik internetsiz kullanılamıyor." | `BackendException.offlineFeature` |
+| İl paketi: dosyada saklanır, `If-None-Match: "<surum>"`, 304'te inmez; sunucuya ulaşılamazsa haritada 5 km içindeki yerler paketten (kaynağı ve indirme saati yazılı) | `core/data/.../ilpaketi/IlPaketiDeposu.kt`, `DefaultMapRepository.refresh` |
+| Sunucu seçimi giriş ekranından ve Profil'den; yerel sunucudayken her ekranın üstünde şerit | `feature/server/`, `App.kt` |
+
+### Faz 4 karşılıkları (10 Aralık 2026, J-200) `[K]`
+
+| Sözleşme | Kod |
+|---|---|
+| Canlı akış `GET /api/live`: çerez başlıkta, ön plandayken, artan beklemeyle yeniden bağlanma, `oturum-bitti`/401'de durma | `core/network/.../canli/CanliAkis.kt`, `BackendClient.liveCall`, `feature/canli/CanliAkisViewModel.kt`, `App.kt` |
+| Afetzede takibi (`/api/sos`, `/api/ihbarlar`, `gorevler`) ve durum kuralları (web `afetzedeDurumu`) | `core/network/.../real/Takip.kt`, `core/model/.../Gorev.kt`, `feature/takip/` |
+| Ekip ekranı (`/api/ekibim`, görev durumu, ekip konumu) | `Takip.kt` (`EkipService`), `feature/ekip/` |
+| Tehlike katmanı (`/api/afetzede/cevre`; kapanma çizgisi `[enlem, boylam]`) | `core/network/.../real/Cevre.kt`, `feature/map/OsmMapPanel.kt` |
+| Yürüme rotası ve yedek sokak rotası (`koordinatlar` `[boylam, enlem]`) | `Cevre.kt`, `feature/routing/` |
+| Açılışta kayıtlı oturum (J-201) ve çıkış | `SessionGateViewModel`, `AppNavHost`, `ProfileViewModel.logout` |
+
+### A-10 ve Faz 5 karşılıkları (10 Aralık 2026, J-200, J-199) `[K]`
+
+| Sözleşme | Kod |
+|---|---|
+| Harita zemini (A-10): yerel sunucudayken `GET /api/altlik` katalog, `GET /api/altlik/{bolge}` paket (ülke + konumun bölgesi); telefon diske indirir, karoları kendisi çizer (`MapType.NONE` + `TileOverlay`). Canlı sunucuda kütüphanenin OSM karoları | `feature/map/altlik/` (`AltlikDeposu`, `AltlikOkuyucu`, `AltlikCizici`), `BackendClient.downloadToFile`, `App.kt` (`LocalAltlikZemini`) |
+| P2P zarfı, imza metni, `kid`, ECDH + HKDF + AES-GCM, duyuru doğrulama (`P2P_SOZLESMESI.md` §2–3, §6) | `core/network/.../p2p/P2pKripto.kt`; uyum testi `backend/tests/veri/p2p_vektor.json` |
+| Cihaz anahtarı (Keystore), `mid` sırası, proje anahtarları (`GET /api/p2p/anahtarlar`) | `core/data/.../p2p/CihazAnahtari.kt`, `P2pAnahtarDeposu.kt` |
+| Sakla-ilet kuralları (§4), Room v7 `p2p_zarf`/`p2p_duyuru` | `core/data/.../p2p/P2pDeposu.kt`, `core/database/.../P2pDao.kt`, `MIGRATION_6_7` |
+| Telefonlar arası değiş-tokuş (uygulamanın iç çerçevesi: `envanter` → `paket` → `bitti`, mesaj ≤ 30 KiB) | `core/data/.../p2p/P2pProtokol.kt` |
+| Teslim (`POST /api/p2p/aktar` 50'şer), cihaz kaydı, duyurular (§5) | `core/data/.../p2p/P2pEsitleme.kt`, `sync/.../P2pTeslimWorker.kt` |
+| Taşıma: Nearby Connections `P2P_CLUSTER`, izinler, pil kuralı, gösterim (A-P1, A-P9…A-P11) | `feature/p2p/` (`YakinTasima`, `YakinPaneli`), `feature/sos/` |
+
+Emülatörde denenenler ve iki telefonla denenmeyenler: `DEVIR_BELGESI_INTERNETSIZ_P2P.md` §4.3 sonu.
 
 ### Ağ seçimi (G-19)
 
@@ -152,6 +195,13 @@ yanıtında `internetsiz: true|false` alanı var. Hangi özelliğin çalıştı�
 | Arada çağrı kapandıysa | Yine 200 + `tekrar: true` (durum `kapandi`); **yeni çağrı açılmaz** |
 
 Anahtar her SOS basışında bir kez üretilir ve o kaydın bütün yeniden denemelerinde aynı kalır.
+
+**Android (9 Aralık 2026, J-200 Faz 1):** `core/data/.../sos/SosKuyrugu.kt` SOS'u önce Room'a
+(`sos_queue`) yazar, sonra gönderir; anahtar `sos-<uuid>`. Gidemezse ekran açıkken bağlantı
+gelince, kapalıyken `SosSyncWorker` (WorkManager, doğrusal 30 sn bekleme) gönderir. 400/404/409/422
+ve rolden gelen 403 kalıcı red; 401, 403 `SIFRE_DEGISMELI`, 408/425/429, 5xx ve ağ hatası yeniden
+denenir; 72 saatten eski SOS gönderilmez. Gövde: `lat, lon, oncelik, durumSecildi, konumKaynagi
+(gps|mahalle), konumDogrulukM, mahalle, kisiSayisi, ihtiyaclar, metin, kanal: android`.
 
 ### İl paketi (G-22)
 

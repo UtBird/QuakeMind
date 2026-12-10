@@ -34,14 +34,44 @@ class MapViewModel @Inject constructor(
     private val mapRepository: MapRepository,
     private val earthquakeRepository: EarthquakeRepository,
     private val deviceLocationProvider: DeviceLocationProvider,
+    private val cevreService: com.quakemind.core.network.real.CevreService,
+    private val altlik: com.quakemind.feature.map.altlik.AltlikDeposu,
+    live: com.quakemind.core.network.canli.CanliAkis,
 ) : ViewModel() {
     private val locationState = MutableStateFlow(LocationState())
+    private val cevreState = MutableStateFlow<Pair<com.quakemind.core.model.Cevre?, String?>>(null to null)
+
+    init {
+        // Kapalı yollar değişince sunucu yalnız "kapanma" işareti yollar; çevre yeniden istenir (G-13).
+        viewModelScope.launch {
+            live.olaylar.collect { olay ->
+                if (olay.tur == "kapanma" || olay.tur == "yeniden-baglandi") locationState.value.location?.let(::loadCevre)
+            }
+        }
+    }
+
+    private fun loadCevre(origin: GeoPoint) {
+        viewModelScope.launch {
+            try {
+                cevreState.value = cevreService.cevre(origin, 3.0) to null
+            } catch (cancel: CancellationException) {
+                throw cancel
+            } catch (e: Exception) {
+                cevreState.value = cevreState.value.first to when {
+                    e is com.quakemind.core.network.real.BackendException && e.statusCode == 422 ->
+                        "Tehlike katmanı yalnız Türkiye içinde var."
+                    else -> "Kapalı yol ve hasar bölgeleri alınamadı."
+                }
+            }
+        }
+    }
 
     val state: StateFlow<MapUiState> = combine(
         mapRepository.mapPoints(),
         earthquakeRepository.earthquakes(),
         locationState,
-    ) { points, earthquakes, location ->
+        cevreState,
+    ) { points, earthquakes, location, cevre ->
         val earthquakesWithDistance = location.location?.let { origin ->
             earthquakes.map { quake ->
                 quake.copy(distanceKm = distanceMetres(origin, GeoPoint(quake.latitude, quake.longitude)) / 1_000.0)
@@ -56,6 +86,8 @@ class MapViewModel @Inject constructor(
             isRefreshingPoints = location.isRefreshingPoints,
             locationError = location.locationError,
             pointsError = location.pointsError,
+            cevre = cevre.first,
+            cevreError = cevre.second,
         )
     }.flowOn(Dispatchers.Default).stateIn(
         viewModelScope,
@@ -94,6 +126,8 @@ class MapViewModel @Inject constructor(
                         isRefreshingPoints = true,
                     )
                 }
+                loadCevre(coordinates)
+                viewModelScope.launch { runCatching { altlik.hazirla(coordinates.latitude, coordinates.longitude) } }
                 try {
                     mapRepository.refresh(coordinates)
                     locationState.update { it.copy(pointsError = null) }

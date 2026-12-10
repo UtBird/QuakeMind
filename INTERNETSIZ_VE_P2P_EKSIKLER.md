@@ -229,10 +229,10 @@ Bugünkü durum (8 Aralık, `mobile/`):
 | A-7 (G-23) | **SMS yedeği** | Hiçbir sunucuya ulaşılamazsa hazır SMS metni (konum dahil) ve 112 yönlendirmesi. |
 | A-8 (G-22) | **İl paketini cihazda saklama** | Bağlantı varken indirilir, Room'da durur. Toplanma alanı ve hastane internetsiz de görünür. |
 | A-9 | **503 + `X-QuakeMind-Internetsiz: 1` yanıtını ayrı göstermek** | "Sunucuya ulaşılamadı" değil, "bu özellik internetsiz kullanılamıyor". |
-| A-10 | **Haritanın internetsiz hâli** | Harita kütüphanesi (`openmapview-compose`) karoları büyük olasılıkla internetten indiriyor. İnternetsizken harita zemini boş kalabilir. Denenmeli; gerekiyorsa karolar laptoptan verilmeli (sunucuda karo vekili var). |
+| A-10 | **Haritanın internetsiz hâli** | **10 Aralık 2026, kapandı `[K]`:** yerel sunucudayken zemin `/api/altlik` paketinden telefonda çiziliyor (`mobile/app/.../feature/map/altlik/`); emülatörde denendi. |
 | A-11 | **Farklı cihazlarda deneme** | En az iki marka ve iki Android sürümü. |
 
-### 4.2 P2P için `[Y]`
+### 4.2 P2P için (10 Aralık 2026: A-P1…A-P11 kodda `[K]`, iki telefonla denenmedi; durum `DEVIR_BELGESI_INTERNETSIZ_P2P.md` §4.3)
 
 | No | İş | Ayrıntı |
 |---|---|---|

@@ -22,15 +22,15 @@ dizine bir satır ekleyin. Hiçbir madde silinmez; kimlikler değişmez.
 
 `AÇIK` · `DEVAM EDİYOR` · `KAPALI` · `KARAR BEKLİYOR` (kullanıcı kararı gerekiyor)
 
-## Özet (güncellendi 9 Aralık 2026)
+## Özet (güncellendi 10 Aralık 2026)
 
-199 maddenin **112'si kapandı** ve `EKSIKLER_ARSIV.md`'ye taşındı (dizini bu dosyanın sonunda).
-Burada kalan **87 madde** şöyle dağılıyor:
+201 maddenin **113'ü kapandı** ve `EKSIKLER_ARSIV.md`'ye taşındı (dizini bu dosyanın sonunda).
+Burada kalan **88 madde** şöyle dağılıyor:
 
 | Neye ait | Madde | Ne zaman |
 |---|---|---|
 | Ürün — teslimden önce bakılmalı | 4 | Bu hafta (aşağıdaki liste) |
-| Ürün — iyileştirme | 14 | Teslimden sonra olabilir |
+| Ürün — iyileştirme | 15 | Teslimden sonra olabilir |
 | Makale ve model sonuçları | 63 | Makale aşamasında (`MAKALE_DUZELTME_LISTESI.md` ile birlikte) |
 | Kapsam dışı (C grubu ve J-198) | 6 | Makalede "yapılmadı" diye yazılır |
 
@@ -49,14 +49,15 @@ Burada kalan **87 madde** şöyle dağılıyor:
 - J-16: graf pickle boyutu.
 - J-32: görseller PNG.
 - J-67: iki venv belgelenmemiş.
-- J-147: mobilde harita lejantı ve renk (Deha).
+- J-147: mobilde koyu kırmızının marka rengi olarak kullanılması (harita lejantı J-200 Faz 4'te geldi).
 - J-151: 81 il altlığı (Utku).
 - J-155, J-158: büyük ölçüde kapandı, kalanları maddelerinde yazılı.
 - J-192: deprem kataloğunda yer adlarında "?" (kaynak veride).
 - J-195: eşitlemenin kalanları (merkez ekranı, tekilleştirme).
-- J-196: Android uygulaması yerel sunucuyu bulamıyor (Deha). Sunucu tarafı (QR, yerel HTTPS,
-  SOS tekrar koruması, il paketi) hazır; kalan Android ve saha denemesi.
+- J-196: yerel sunucu. Sunucu tarafı hazır; Android tarafı J-200 Faz 2'de yapıldı ve emülatörde
+  denendi. Kalan: gerçek telefonla saha denemesi.
 - J-197: yürüme/araç ağı yalnız 5 bölgede (OSM kopyası indirilmeli).
+- J-200: mobil–web uyum görevleri; Faz 1 (SOS kuyruğu, geçici şifre, bildirim önemi), Faz 2 (laptop sunucuya QR ile bağlanma, il paketi, internetsiz harita zemini), Faz 3 (fotoğraf, metin ve ihtiyaç ihbarı model sonucuyla konsola), Faz 4 (ekip görevi, bildirim takibi, canlı akış, tehlike katmanı, rota), Faz 5 (P2P telefon tarafı) ve G-14 kapandı; kalan gerçek telefon denemesi, G-04 teslimden sonraya ertelendi.
 
 **Makale ve model sonuçları (62):** A grubundan 21, B 12, D 8 (D-08 hariç), G 3, E 4 ve şu J maddeleri:
 - Model ve kapanma: J-20, J-21, J-22, J-25, J-26, J-34, J-36, J-65, J-69, J-70.
@@ -1843,6 +1844,8 @@ farklı içerik → 409).
 - `mobile/README.md`: "120 FPS", "0 per-frame allocation" kaynaksız; "aile fertlerinin pil/konum
   takibi" yazıyor ama uygulama "bu sürümde doğrulanamıyor" diyor.
 
+**J-200 Faz 4 (10 Aralık 2026) `[K]`.** Harita efsanesi kapalı yol ve hasar bölgesi sayısını, kaynağını ve sunucunun uyarısını yazıyor; deprem ve yakın yer katmanlarının kaynağı zaten yazılıydı. Kalan: koyu kırmızının marka rengi olarak kullanılması.
+
 **Temizlik (18 Kasım 2026).** `mobile/README.md`'de "120 FPS", "0 per-frame allocation" ve aile takibi iddiaları yok; ana ekranda deprem kaydının kaynağı yazılıyor (`HomeScreen.kt`, kaynak yoksa "Kaynak belirtilmedi"); "saniyeler içinde" metni yok `[K]`. **Kalan:** haritada lejant ve kaynak, koyu kırmızının marka rengi olarak kullanılması — bakılmadı.
 
 ## J-149 🟠 Üründeki risk modeli makaledeki risk tablosundan ayrıştı
@@ -2099,14 +2102,88 @@ Temel ölçüm de yeniden koşuldu (`benchmark/reports/sqlite_yuk_2026-11-13_son
 
 Pi elde yok. Bekleyenler: Pi'de model süreleri ve bellek (34, 35), SD kart yazma yükü (36), hotspot/erişim noktası ve tarayıcı için yakalayıcı sayfa (38), BLE ağı (39, kodda karşılığı yok). Bilinen bir sayı: x86 dizüstünde internetsiz kipteki arka uç 2,6 GB (J-193); 4 GB'lık Pi için metin işçisi ve ana sürecin torch yükü ayrıca küçültülmeli.
 
-## J-199 🟠 P2P (telefondan telefona): sunucu tarafı yapıldı, telefon tarafı yok
-**Durum:** AÇIK (Android) · **Bulundu:** 8 Aralık 2026 (UtBird'ün `feat/internetsiz-birlesik` incelemesi) · **Kimde:** Deha (Android) · **İlgili:** J-193, J-196, J-198 (madde 39), OPTIMIZASYON madde 39
+## J-199 🟠 P2P (telefondan telefona): sunucu ve telefon tarafı kodda, gerçek telefonla denenmedi
+**Durum:** AÇIK (iki telefonla deneme) · **Bulundu:** 8 Aralık 2026 (UtBird'ün `feat/internetsiz-birlesik` incelemesi) · **Kimde:** Deha (Android) · **İlgili:** J-193, J-196, J-198 (madde 39), OPTIMIZASYON madde 39
 
 Başvuruda söz verilen P2P (telefon menzil dışındayken SOS'un başka telefonlar üzerinden laptopa ulaşması) J-198'e, "Pi'ye bağlı işler" altına konmuştu; P2P Pi gerektirmez.
 
 **Yapılan (9 Aralık 2026, `internetsiz-tamamlama` dalı) `[K]`:** `uclar/p2p.py` (`/api/p2p/aktar`, `/cihaz`, `/anahtarlar`, `/duyurular`, `/duyuru`, `/olcum`), `p2p_zarf.py` (imza P-256 ECDSA, ECIES şifreleme), `p2p_anahtar.py` + `araclar_p2p_anahtar.py`, `depo/p2p_tablolari.py`; aracılar arası tekilleştirme, kayıtsız cihaz için ayrı sahip, atlama/gecikme kaydı, aracı başına hız sınırı, konsol bildiriminin imzalı duyuruya dönüşmesi, konsolda P2P satırı. Sözleşme ve test vektörü: `mobile/docs/P2P_SOZLESMESI.md`, `backend/tests/veri/p2p_vektor.json`. Benzetim aracı `araclar_p2p_simulasyon.py`. Ölçüm `[Ö]`: aktarım isteği (≤50 zarf) p50 30–47 ms; benzetimde 545 kopya 50 kayda indi (teslim oranı benzetim varsayımıdır, saha ölçümü değil).
 
-**Kalan:** Android tarafı (taşıma BLE/Wi-Fi Direct, sakla-ilet kuyruğu, anahtar, şifreleme, izinler, pil; `INTERNETSIZ_VE_P2P_EKSIKLER.md` §4.2), gerçek telefonlarla menzil ve teslim ölçümü (N-8). Makalede ölçülene kadar `[T]`/`[K]`.
+**Android tarafı (10 Aralık 2026, J-200 Faz 5) `[K]`:** A-P1…A-P11 kodda; ayrıntı ve emülatör sonuçları J-200 Faz 5 ve `DEVIR_BELGESI_INTERNETSIZ_P2P.md` §4.3 sonunda.
+
+**Kalan:** gerçek telefonlarla menzil ve teslim ölçümü (N-8); arka planda taşıma (bugün yalnız uygulama ön plandayken); gerçek proje anahtarı (karar, DEVIR §8). Makalede ölçülene kadar `[T]`/`[K]`.
+
+---
+
+## J-200 🟠 Mobil–web uyum görevleri (G-01…G-14, 25 Kasım listesi): mobilde eksik akışlar
+**Durum:** AÇIK (Faz 1–5, A-10 ve G-14 kapandı; G-04 teslimden sonraya ertelendi) · **Bulundu:** 25 Kasım 2026 (ekip içi "QuakeMind mobil–web uyum görevleri" belgesi, `main` 48aeae7) · **Kimde:** Furkan (9 Aralık'ta Deha'dan devraldı) · **İlgili:** J-196, J-199, `DEVIR_BELGESI_INTERNETSIZ_P2P.md` §4.6–4.7
+
+Android uygulaması web'deki afetzede ve ekip akışlarının bir kısmını yapmıyor; liste ve bugünkü durumu devir belgesi §4.6'da. G-05 (konsolda mobil ihbar alanları) kapanmış, G-14 kısmen yapılmış.
+
+**Yapılan, Faz 1 (9 Aralık 2026, `internetsiz-tamamlama` dalı) `[K]`, emülatörde (Android 36) uçtan uca denendi:**
+- **A-6 + G-09, SOS kuyruğu ve içeriği:** SOS önce telefona (Room `sos_queue`, şema 4) yazılır, sonra gider; `Idempotency-Key` basışta bir kez üretilir. Bağlantı yoksa saklanır; bağlantı gelince ekran açıksa hemen, kapalıysa WorkManager işçisi gönderir. 409/422 kalıcı red, 429/5xx/ağ yeniden dener, 72 saatten eski gönderilmez, başka hesabın SOS'u bu oturumla gitmez. Durum seçimi (öncelik türetilir, `durumSecildi`), kişi sayısı, ihtiyaçlar, not; GPS yoksa mahalle seçimi (`/api/altlik/yerler`, telefonda kopyası tutulur). GPS 2 dakikadan eskiyse önce yenilenir, SOS ardından gider.
+- **G-03, geçici şifre:** `sifreDegismeli` ya da herhangi bir istekte 403 `SIFRE_DEGISMELI` → zorunlu şifre ekranı (geri tuşu kapalı, yalnız çıkış). `POST /api/oturum/sifre`, yeni jeton saklanır. Profilde isteğe bağlı şifre değiştirme.
+- **G-06, bildirim önemi ve saat:** `acil` → kritik; bildirim, ihbar ve deprem saatleri Türkiye saatiyle ("14:05", "Dün 23:48").
+- **Ölçüm `[Ö]`:** birim testi 19 → 43, hepsi geçiyor. Emülatörde: SOS 201; bağlantı kesikken basılan SOS kuyrukta, bağlantı gelince dokunmadan gitti (sunucuda tek kayıt, açık çağrı güncellendi); uygulama süreci öldürülmüşken işçi 10 sn içinde gönderdi; mahalle seçimiyle SOS `konumKaynagi: mahalle`; geçici şifreli saha hesabı şifre ekranına yönlendi, yanlış eski şifre 400, doğrusu 200 ve ardından korumalı uçlar 200; `acil` duyuru "Kritik" süzgecinde.
+
+**Yapılan, Faz 2 (9 Aralık 2026, aynı dal) `[K]`, laptop sunucuya bağlanma:**
+- **A-1 QR:** kamera (CameraX + ZXing, Play Hizmetleri gerekmez) ya da QR metnini yapıştırma. `tur`/`s`/`ca` denetlenir; adres yalnız `https`, yolsuz, yerel ad ya da özel IP (ad çözümlemesi yapılmadan).
+- **A-2 Güven:** yalnız QR'deki parmak izine sahip CA'ya karşı standart doğrulama; **ardından sunucu sertifikasının SAN'ları yerel mi diye ayrıca denetlenir**, çünkü testte Java'nın doğrulayıcısı güven çapasının ad kısıtını uygulamadı: CA'yla `8.8.8.8` için imzalanmış sertifika kabul edildi `[Ö]`. Belgelerdeki "Conscrypt ad kısıtını uygular" cümlesi düzeltildi (Android'de ayrıca ölçülmedi).
+- **A-3/A-4:** sunucu seçimi giriş ekranından ve Profil'den; yerel sunucudayken her ekranın üstünde şerit. Oturum sunucu başına ayrı dosyada; kuyruk kayıtları sunucuyu bilir (Room şema 5, `MIGRATION_4_5`; eski kayıtlar canlı), başka sunucuda basılan SOS/ihbar o sunucu seçilince gider.
+- **A-5:** yerel sunucu istekleri Wi-Fi ağına bağlanır (soket ve DNS o ağdan, internet yeteneği aranmadan). **A-9:** internetsiz 503 ayrı mesaj.
+- **A-8 il paketi:** Profil › Çevrimdışı il paketi; dosyada saklanır, `If-None-Match` ile 304'te inmez. Sunucuya ulaşılamazsa (ağ hatası ya da 5xx) harita 5 km içindeki yerleri paketten gösterir, her noktada kaynak ve indirme saati yazılı; 4xx yedeğe düşmez.
+- **Ölçüm `[Ö]`:** birim testi 43 → 61 (QR çözme, parmak izli güven: doğru CA kabul, başka CA / ad kısıtı dışı / imzası tutmayan zincir ret, il paketi yakınlık, sunucuya göre SOS kuyruğu). Emülatörde internetsiz + HTTPS laptop sunucusuna karşı: QR ile bağlantı, yerel hesapla giriş, SOS laptoptaki veritabanında tek kayıt, Gaziantep paketi (772 toplanma, 660 hizmet) indi ve "Güncelle" 304, canlı ↔ yerel geçişte oturumlar ayrı kaldı, şema 4 → 5 geçişi uygulama verisi silinmeden çalıştı. Test sertifikaları `mobile/core/network/src/test/resources/tls/` (yalnız açık sertifika; 397 gün geçerli, yenileme komutu klasörün README'sinde).
+
+**Yapılan, Faz 3 (9 Aralık 2026, aynı dal) `[K]`, mobil ihbar konsola model sonucuyla:**
+- **G-02 yazılı ihbar:** formda "Metni incelet" (`POST /api/afetzede/metin-analiz`); sonuç (model kategorisi, aciliyet, metindeki yer, ihtiyaçlar, geçen kişi sayısı) gösterilir, kategori/aciliyet/mahsur sayısı forma öneri olarak yazılır. `analizId` ihbarla gider; metin değişirse eski inceleme bağlanmaz, gönderimde bir kez yeniden incelenir (en çok 12 sn, olmazsa incelemesiz). Konum seçeneklerine "metindeki adres" (`konumKaynagi: metin`) eklendi. Kategori eşlemesi dört sunucu kategorisi için tam eşleşme; kelime araması kalktı. Kuyruktaki ihbar 410 alırsa yeni `Idempotency-Key` ile incelemesiz gider; 409 "inceleme zaten gönderildi" tekrar gönderilmez.
+- **G-12 ihtiyaç talebi:** formda ayrı sekme; altı ihtiyaçtan çoklu seçim, `kisiSayisi`, isteğe bağlı not. `mahsurSayisi` ve bildirilen kategori ihtiyaçta gönderilmez.
+- **G-01 fotoğraf:** model seçimi (çatlak / yapı hasarı / ikisi), tespit listesi, "İhbar olarak gönder" (GPS + not). Önce doğrudan gönderilir; 410'da yeniden inceletme, 409'da "zaten gönderildi" yazılır, ağ hatasında kuyruğa girer. Kullanıcının bildirmediği kategori/aciliyet gönderilmez (web ile aynı). Bağlantısızken "fotoğraf incelemesi sunucuda yapılır" diye açıkça yazar.
+- Room şema 6 (`MIGRATION_5_6`: `tur`, `analizId`, `ihtiyaclar`). G-12 öncesi kuyruğa girmiş kayıtların gövdesi birebir korunur (değişseydi aynı anahtar için sunucu 409 verirdi).
+- **Ölçüm `[Ö]`:** birim testi 61 → 72 (gövde dört tür + eski kayıt, dört kategori, aciliyet, hata kararları, ViewModel'de inceleme bağlama/değişen metin/metindeki adres/ihtiyaç). Emülatörde internetsiz HTTPS laptop sunucusuna karşı: yazılı ihbar `etiket: Enkaz Bildirimi`, skor 1,0, güven 0,966, hasar noktası açıldı, konum metindeki mahalleden; ihtiyaç talebi `ihtiyaclar: [isinma, tuvalet]`, `kisiSayisi: 4`; fotoğraf (makaledeki çatlak fotoğrafı, çatlak modeli) 4 tespit, `etiket: Çatlak`, hasar noktası ve fotoğraf kaydı açıldı; inceletilen metin sunucu yeniden başlatıldıktan sonra gönderildi: sunucu günlüğünde 401 → yenileme 200 → 410 → 201, ihbar incelemesiz kaydedildi.
+- **Denenmedi:** konsol ekranında görüntü (kayıtlar konsolun okuduğu uçta ve tabloda doğrulandı), fotoğrafta 409 (birim testinde), gerçek telefon.
+
+**Yapılan, Faz 4 (10 Aralık 2026, aynı dal) `[K]`, web'deki afetzede ve ekip akışları:**
+- **J-201** kapandı (arşivde): açılışta kayıtlı oturum geri yükleniyor, Profil'de "Çıkış yap".
+- **G-08 Bildirimlerim** (ana ekrandan): son 7 günün SOS'u (`GET /api/sos?baslangic=`) ve ihbarları (`GET /api/ihbarlar`). Durum web'deki `afetzedeDurumu` kurallarıyla: bekliyor, görevlendirildi, yolda (sunucunun araç yolu tahminiyle), geldi, kapandı; iptal ve "olay sürüyor" ayrı cümle. Açık görevde ekibin yeri ve "Ekibi haritada gör"; açık SOS yeniden basıldıysa kaç kez güncellendiği.
+- **G-07 Ekibim** (yalnız `operations.view` yetkisinde menüde): `GET /api/ekibim`; sıradaki adım düğmesi (Yola çıktık / Vardık / İşimiz bitti; bitişte not ve "olay sürüyor"), iptal nedeni zorunlu. Konum paylaşımı yalnız ekran açıkken ve görev açıkken; web ile aynı eşik (30 sn geçmediyse ve 25 m'den az kıpırdadıysa gönderilmez).
+- **G-13 canlı akış:** `GET /api/live`; yenileme çerezi başlıkta, jeton URL'de değil. Yalnız uygulama ön plandayken ve oturum varken açık; koparsa 2/5/10/30 sn bekleyip yeniden bağlanır, yeniden bağlanınca listeler bir kez tazelenir; `oturum-bitti` ya da 401'de durur. Yoklama yok. Bildirimlerim, Ekibim, duyurular ve harita (`kapanma`) yalnız olay gelince tazelenir.
+- **G-10 tehlike katmanı:** harita `GET /api/afetzede/cevre` (3 km) çiziyor: kapalı yollar kırmızı çizgi ya da nokta, hasar bölgeleri turuncu kare (seviyeye göre koyulaşır). Efsanede sayılar, kaynak metni ve sunucunun uyarısı var (J-147'nin harita lejantı kısmı). Kullanılmayan `RoadStatusService` (saha rolüne açık `/api/katman/kapanmalar`) kaldırıldı.
+- **G-11 rota:** başlangıç cihaz konumu (izin yoksa elle girilir), hedef yakın yerlerden ya da haritaya dokunarak seçilir. Kendi yol ağından rota çizilir, adımlar ve uyarı listelenir. Yol ağı yoksa (404) dış servis rotası yalnız kullanıcı isterse istenir; konumun o servise gideceği düğmenin üstünde yazılı. İnternetsiz kipte 503 ayrı mesajla gösterilir. Eski koordinat formu ve sabit "%98 güvenilirlik" örneği kaldırıldı; golden test "örnek" etiketli veriyle güncellendi.
+- **Ölçüm `[Ö]`:** birim testi 72 → 88. Yeni testler: görev, SOS, ihbar ve ekip yanıt okuyucuları; afetzede durum kuralları; konum eşiği; SSE çözücü; çevre ve rota koordinat sırası. Emülatörde, internetsiz HTTPS laptop sunucusuna karşı (scratch veritabanı, deneme hesapları), sırasıyla:
+  - Afetzede SOS gönderdi, koordinatör ekip sevk etti. Bildirimlerim elle yenilemeden "Ekip görevlendirildi" oldu.
+  - Saha "yolda" dedi ve konum gönderdi. Bildirimlerim "Ekip yolda · tahmini varış ~6 dk · Bahçelievler, 1,3 km uzakta" gösterdi.
+  - Saha hesabıyla Ekibim'de "Vardık" sunucuda `olay-yerinde` oldu. Konum paylaşımı ekibin konumunu emülatörünkü yaptı (Karagöz).
+  - "İşimiz bitti" afetzedenin SOS'unu kapattı; afetzede yanıtında iç not yok.
+  - Koordinatör aşamayı değiştirince Ekibim kendiliğinden güncellendi.
+  - Tehlike katmanı, test veritabanına elle eklenen `deneme-faz4` kaynaklı 2 kapanma ve 4 hasar noktasıyla sınandı (sonra silindi; gerçek veri değil). Efsane 2 kapalı yol ve 1 hasar bölgesi gösterdi.
+  - Rota (Gaziantep, kendi yol ağı) 716 m / ~9 dk çıktı, kapalı yol çizgisinin çevresinden dolaştı, adımlar sunucudan geldi.
+  - Yol ağı olmayan başlangıçta (Ankara) 404 → sokak rotası önerisi → internetsiz 503 mesajı.
+- **Denenmedi:** gerçek telefon; dış servis rotasının internetli kipte çizimi (yanıt okuyucu birim testinde); arka planda konum paylaşımı (bilerek yok, web gibi yalnız ekran açıkken).
+
+**Bilinen:** Açık çağrı güncellenirken sunucu önceliği yalnız yükseltir (`sqlite_surucu.py:1163`); "Yardım gerekli" ile güncellenen kritik çağrı kritik kalır. Gerçek telefonda denenmedi. Faz 2'de denenmeyenler: kamerayla QR (emülatör kamerası), mobil veri açıkken Wi-Fi bağlama, `.local` adının çözümü, Android'in (Conscrypt) ad kısıtını uygulayıp uygulamadığı.
+
+**A-10 harita zemini (10 Aralık 2026) `[K]`.** Karo vekili yerine sunucunun zaten ürettiği OSM altlığı kullanıldı (`/api/altlik`, konsolun da kullandığı paket): yerel sunucudayken telefon ülke iskeletini ve konumunun bölge paketini bir kez diske indirir, harita karolarını kendisi çizer (`MapType.NONE` + `TileOverlay`; `feature/map/altlik/`). Renk: açık temada gri tonlar, koyu temada konsolun harita token'ları; kırmızı/turuncu/sarı yok. Efsane "Zemin · QuakeMind altlığı, © OpenStreetMap katkıcıları (ODbL), çevrimdışı" yazar. Paket diskte açık JSON durur (antep 7,8 MB, ülke 4,6 MB; OkHttp gzip'i açıyor). Etiketler (yer ve sokak adları) çizilmiyor.
+- **Emülatörde `[Ö]`:** katalog, ülke ve antep paketi indi; Gaziantep'in yolları, suları ve z15'te binaları çiziliyor (ekran görüntüleri karalama dizininde). Hız (emülatör, 4 çekirdek, yazılım çizim): z12 karo başı medyan ~29 ms; z15'te ekranı dolduran 35 karo ~4,1 sn (ızgara dizininden önce sıralı ~5,9 sn), ilk z15 karosunda ızgara kurulumu ~1 sn. Gerçek telefonda ölçülmedi.
+- Kütüphane bulgusu: `openmapview` 0.30 eksi z-sıralı karo katmanını `MapType.NONE`'da hiç istemiyor; katman z 0'da, şekiller yine üstte (bytecode'da çizim sırası).
+
+**Faz 5, P2P (10 Aralık 2026) `[K]`** (J-199'un telefon tarafı; sözleşme `mobile/docs/P2P_SOZLESMESI.md`):
+- Kripto (`core/network/.../p2p/P2pKripto.kt`): zarf, imza metni, `kid`, ECDH + HKDF-SHA256 + AES-256-GCM (AAD `mid`), duyuru doğrulama; standart Java kriptosu.
+- Cihaz anahtarı Android Keystore'da (P-256, özel anahtar dışarı çıkmaz), `mid` sırası kalıcı; proje anahtarları `GET /api/p2p/anahtarlar`'dan alınıp saklanır. **Gömülü liste boş**: gerçek proje anahtarı üretilmedi (DEVIR §8 kararı); hiç sunucuya bağlanmamış telefon zarf üretemez, SOS ekranı bunu yazar.
+- Sakla-ilet (`core/data/.../p2p/P2pDeposu.kt`, Room v7 `p2p_zarf`/`p2p_duyuru`, `MIGRATION_6_7`): doğrula sonra sakla; aynı `mid` ikinci kez alınmaz, büyük `ttl` saklananı günceller; verirken `ttl-1`, 0 olan yalnız sunucuya; ilk görülmeden 24 sa sonra yayılmaz; `kid` başına saatte 20; pil %20 altında ve şarjda değilse yalnız kendi zarfı; 72 sa sonra budanır. `red` alan zarf yayılmaz.
+- Değiş-tokuş (`P2pProtokol.kt`, uygulamanın iç çerçevesi): `envanter` → eksik zarflar ve duyurular `paket` (≤ 30 KiB) → `bitti`; karşılaşmada en çok 200 zarf.
+- Teslim (`P2pEsitleme.kt`, `P2pTeslimWorker`): açılışta ve karşılaşmadan sonra anahtar, cihaz kaydı (sunucu başına bir kez), duyurular, `aktar` 50'şer; `kabul`/`tekrar-dene`/`red`, 429'da sonra. **Kendi SOS zarfı bu telefondan teslim edilmez** (SOS kuyruğu doğrudan gönderir; sunucuda iki kayıt açılmasın), yalnız başka telefonlara verilir.
+- Taşıma (`feature/p2p/YakinTasima.kt`): Nearby Connections `P2P_CLUSTER`, rastgele uç adı, otomatik bağlantı kabulü (içerik imzalı ve şifreli), 60 sn oturum sınırı, aynı uçla 5 dk'da bir. İzinler Android 12+/13+ ayrımıyla; reddedilirse P2P'siz. Ana Sayfa ve bekleyen SOS kartında "Yakındaki telefonlarla SOS taşı" anahtarı (varsayılan kapalı); yalnız uygulama ön plandayken.
+- Gösterim (A-P11): bekleyen SOS'ta "SOS'un yakındaki N telefona iletildi; henüz merkeze ulaşmadı"; "ulaştı" yalnız sunucu kaydıyla. Merkezin imzalı duyurusu Ana Sayfa'da "Merkezden duyuru · İmzası doğrulandı".
+- Testler: vektör uyumu 8 (Kotlin'in ürettiği zarfı Python referansı da doğrulayıp açtı `[Ö]`), kurallar + üç telefonlu zincir + pil + bozuk mesaj 11, duyuru okuma 1; altlık 8. Birim testi 88 → 116, hepsi geçiyor.
+- **Emülatörde, laptop HTTPS sunucusuna karşı `[Ö]`** (karalama veritabanı, geliştirme anahtarı karalama dizininde): v6 veritabanının üstüne kurulum → göç 7'ye sorunsuz; Keystore imzalı cihaz kaydı 200; koordinatörün "DENEME" duyurusu telefonda doğrulandı ve göründü; başka telefondan gelmiş gibi veritabanına konan "DENEME" zarfı `aktar` ile teslim edildi, sunucuda `kanal=p2p` SOS (sahibi kayıtsız cihaz), telefonda `kabul` ve aynı kayıt no; ağ kesikken SOS → kendi zarfı üretildi ve kartta yazdı; izin penceresi → Nearby `com.quakemind.p2p.v1` ile BLE taraması başladı, panel "Açık · 0 telefon"; ağ gelince SOS doğrudan gitti, zarfı ikinci kez teslim edilmedi.
+- Yolda bulunan: duyuru ilk çizimden sonra gelince LazyColumn görünen öğeyi yerinde tuttuğu için duyuru ekran üstünde kalıyordu; yeni duyuruda liste başa dönüyor.
+- **Denenmedi:** iki ya da üç gerçek telefon arası taşıma, menzil, Play Hizmetleri olmayan telefon, arka planda taşıma (yok).
+
+**G-14 belgeler (10 Aralık 2026).** `mobile/README.md` özellik listesi koda uyduruldu (Android'de düdük ve flaşör yok; P2P, internetsiz zemin, Bildirimlerim/Ekibim eklendi; Room v7). Eski web `quakemind-web/src/lib/api.ts` yorumundaki uç `/api/road_damage/gorsel/{id}/{ad}` olarak düzeltildi (yalnız yorum).
+
+**G-04 canlı kamera: ertelendi (10 Aralık 2026, Furkan'ın kararı; teslimden sonra).** Kod yazılmadı. Afet anında hayati değil: fotoğraf incelemesi sunucuda (internetsiz kipte laptopta) çalışıyor. Modeller incelendi (`catlak.pt` 1 sınıf, `bina.pt` 3 sınıf, YOLO 640 px, 22,5 MB). Açıldığında verilecek kararlar (dağıtım, hedef cihaz, nicemleme ve doğruluğun yeniden ölçümü) `mobile/docs/G04_CANLI_KAMERA_KARARLARI.md`'de. Makalede "telefonda cihaz üstü tespit" denmez.
+
+**Kalan:** gerçek telefonla saha denemesi (QR kamerası, Wi-Fi bağlama, P2P menzili); G-04 (ertelendi).
 
 ---
 
@@ -2135,6 +2212,7 @@ kimlikle. Başka belgelerdeki "EKSIKLER J-xxx" atıfları için kimliği burada 
 | J-61 | 🟠 Yanıtlar sıkıştırılmıyordu: konsol açılışında 660 KB ham JSON iniyordu | 25 Eylül 2026 |
 | J-193 | 🟠 Saha sunucusu internetsizken dış servisleri zaman aşımına kadar bekliyordu; özellik matrisi yoktu | 28 Kasım 2026 |
 | J-194 | 🔴 Sahada açılan SOS, ihbar ve kapanma yalnız o makinede kalıyordu: merkezle eşitleme yoktu | 28 Kasım 2026 |
+| J-201 | 🟠 Android her açılışta giriş istiyor; kayıtlı oturum geri yüklenmiyordu | 10 Aralık 2026 |
 | J-60 | 🔴 CORS herkese açıktı: her site kimlik bilgisiyle API'ye istek atabiliyordu | 25 Eylül 2026 |
 | J-59 | 🟠 Uçların üçte biri hâlâ kimlik istemiyor (kural 5) | 18 Kasım 2026 |
 | J-57 | 🟠 `npm run kontrol` konsol kaynaklarının yanına `.js` yazıyor; Vite bu kopyaları `.tsx`'ten önce yükler | 24 Eylül 2026 |

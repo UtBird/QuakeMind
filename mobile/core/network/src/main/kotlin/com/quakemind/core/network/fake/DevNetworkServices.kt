@@ -23,8 +23,6 @@ import com.quakemind.core.network.api.NlpAnalysisService
 import com.quakemind.core.network.api.NotificationService
 import com.quakemind.core.network.api.RiskAssessmentService
 import com.quakemind.core.network.api.RiskResult
-import com.quakemind.core.network.api.RoadSegment
-import com.quakemind.core.network.api.RoadStatusService
 import com.quakemind.core.network.api.RoutingService
 import com.quakemind.core.network.api.UploadService
 import com.quakemind.core.network.api.UploadTicket
@@ -220,14 +218,6 @@ class DevDamageDetectionService @Inject constructor() : DamageDetectionService {
             risk = "Yüksek Risk",
         )
     }
-}
-
-@Singleton
-class DevRoadStatusService @Inject constructor() : RoadStatusService {
-    override suspend fun roadSegments(bounds: String): List<RoadSegment> = listOf(
-        RoadSegment("rs-1", "OPEN", "Bugün 12:00"),
-        RoadSegment("rs-2", "CLOSED", "Bugün 13:00"),
-    )
 }
 
 @Singleton

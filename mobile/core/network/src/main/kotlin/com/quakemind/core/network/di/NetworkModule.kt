@@ -10,7 +10,6 @@ import com.quakemind.core.network.api.IncidentService
 import com.quakemind.core.network.api.NlpAnalysisService
 import com.quakemind.core.network.api.NotificationService
 import com.quakemind.core.network.api.RiskAssessmentService
-import com.quakemind.core.network.api.RoadStatusService
 import com.quakemind.core.network.api.RoutingService
 import com.quakemind.core.network.api.UploadService
 import com.quakemind.core.network.api.UserSafetyService
@@ -23,7 +22,6 @@ import com.quakemind.core.network.real.BackendIncidentService
 import com.quakemind.core.network.real.BackendNlpService
 import com.quakemind.core.network.real.BackendNotificationService
 import com.quakemind.core.network.real.BackendRiskAssessmentService
-import com.quakemind.core.network.real.BackendRoadStatusService
 import com.quakemind.core.network.real.BackendRoutingService
 import com.quakemind.core.network.real.BackendUploadService
 import com.quakemind.core.network.real.BackendUserSafetyService
@@ -99,9 +97,11 @@ abstract class NetworkBindingModule {
     @Singleton
     abstract fun bindDamageDetectionService(impl: BackendDamageDetectionService): DamageDetectionService
 
+    /** Tehlike katmanı ve yürüme rotası (G-10, G-11). Eski `RoadStatusService` koordinatör ucunu
+     *  (`/api/katman/kapanmalar`) çağırıyordu ve hiçbir ekranda kullanılmıyordu; kaldırıldı. */
     @Binds
     @Singleton
-    abstract fun bindRoadStatusService(impl: BackendRoadStatusService): RoadStatusService
+    abstract fun bindCevreService(impl: com.quakemind.core.network.real.BackendCevreService): com.quakemind.core.network.real.CevreService
 
     @Binds
     @Singleton
@@ -130,4 +130,16 @@ abstract class NetworkBindingModule {
     @Binds
     @Singleton
     abstract fun bindMapService(impl: BackendMapService): MapService
+
+    @Binds
+    @Singleton
+    abstract fun bindTakipService(impl: com.quakemind.core.network.real.BackendTakipService): com.quakemind.core.network.real.TakipService
+
+    @Binds
+    @Singleton
+    abstract fun bindEkipService(impl: com.quakemind.core.network.real.BackendEkipService): com.quakemind.core.network.real.EkipService
+
+    @Binds
+    @Singleton
+    abstract fun bindAktifSunucu(impl: com.quakemind.core.network.sunucu.SunucuDeposu): com.quakemind.core.network.sunucu.AktifSunucu
 }

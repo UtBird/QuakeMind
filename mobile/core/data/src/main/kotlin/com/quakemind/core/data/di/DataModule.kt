@@ -139,6 +139,10 @@ abstract class RepositoryModule {
 
     @Binds
     @Singleton
+    abstract fun bindYedekYerKaynagi(implementation: com.quakemind.core.data.ilpaketi.IlPaketiDeposu): com.quakemind.core.data.ilpaketi.YedekYerKaynagi
+
+    @Binds
+    @Singleton
     abstract fun bindPreparednessRepository(implementation: DefaultPreparednessRepository): PreparednessRepository
 
     @Binds

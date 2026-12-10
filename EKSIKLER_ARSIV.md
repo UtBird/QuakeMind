@@ -4522,3 +4522,18 @@ okuma yolu var (`load_local_graph_from_cache`) ama yalnız önceden ısıtılmı
 
 **Doğrulama.** `tests/test_esitleme.py` (8): yukarı giden kayıtlar ve tatbikatın gitmemesi, değişen satırın yeniden gitmesi ve eski sürümün yenisini ezmemesi, merkez kapanmasının düğüme inmesi ve geri gönderilmemesi, ikinci düğümün birincinin hasarını alması, merkezde durum değişikliğinin inmesi, geriye dönük doldurma, anahtar ve rol denetimi, bozuk kayıt reddi, bağlantı yokken bekleme ve kaybolmama, ayar hataları.
 - Ölçülmedi: iki gerçek sunucu arasında uçtan uca (bu makinenin RAM'i iki arka uca yetmiyor); test istemcisiyle iki ayrı veritabanı arasında sınandı.
+
+---
+
+## J-201 🟠 Android her açılışta giriş istiyor; kayıtlı oturum geri yüklenmiyor
+**Durum:** KAPALI (10 Aralık 2026, J-200 Faz 4) · **Bulundu:** 9 Aralık 2026 (J-200 Faz 3 emülatör denemesi) · **Kimde:** Geliştirme · **İlgili:** J-200, J-196
+
+Uygulama açılışta her zaman giriş ekranına gidiyor (`AppNavHost` `SplashRoute` → `AuthRoute`; `AuthViewModel` kayıtlı oturuma bakmıyor). Telefonda şifreli jeton ve profil duruyor, istemci de yenilemeyi biliyor: aynı denemede sunucu yeniden başlayınca istemci 401 → `POST /api/oturum/yenile` 200 ile kendiliğinden devam etti `[Ö]`. Yani eksik yalnız açılıştaki karar.
+
+**Neden önemli:** İnternetsiz senaryoda telefon yeniden açılırsa giriş için sunucu gerekir; sunucuya ulaşılamıyorsa uygulamadan SOS gönderilemez (SOS kuyruğu oturumdaki kullanıcı kimliğini ister), yalnız 112 ve SMS kalır. Faz 1'deki "bağlantı yokken SOS kuyrukta bekler" davranışı ancak oturum açıkken işler.
+
+**Önerilen:** Açılışta seçili sunucunun kayıtlı profili varsa doğrudan ana ekrana geçilsin; jetonun geçerliliğini ilk istek ve yenileme belirlesin (yenileme 401 verirse oturum kapanır ve giriş ekranı açılır). Misafir oturumu için de aynı.
+
+**Yapılan `[K]`.** `SplashRoute` artık seçili sunucunun kayıtlı oturumuna bakar: oturum varsa ana ekrana, yoksa girişe (`AppNavHost` `isSignedIn`, `SessionGateViewModel.signedInNow`). Oturum sonradan düşerse (yenileme 401 → oturum silinir) `App.kt` giriş ekranına götürür; giriş, sunucu seçimi, açılış ve tanıtım ekranları bunun dışında. Profil'e "Çıkış yap" eklendi (misafirde "Misafir oturumunu kapat"): `POST /api/oturum/cikis`, sunucuya ulaşılamasa da telefondaki oturum silinir.
+
+**Doğrulama `[Ö]`.** Emülatörde, internetsiz HTTPS laptop sunucusuna karşı: uygulama yeniden kurulup açılınca giriş istemeden ana ekrana geldi; sunucu bu arada yeniden başlatıldığı için erişim jetonu geçersizdi, sunucu günlüğünde 401 → `POST /api/oturum/yenile` 200 → istekler 200. "Çıkış yap" giriş ekranına götürdü, sunucu günlüğünde `/api/oturum/cikis` 200. Ölçülmedi: gerçek telefon, uçak kipinde açılış (oturum var, sunucu yok → ana ekran ve SOS kuyruğu beklenir).

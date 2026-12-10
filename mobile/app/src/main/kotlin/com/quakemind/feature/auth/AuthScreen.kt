@@ -58,6 +58,8 @@ fun AuthScreen(
     isBusy: Boolean = false,
     error: String? = null,
     onClearError: () -> Unit = {},
+    serverName: String? = null,
+    onServer: (() -> Unit)? = null,
 ) {
     var registering by rememberSaveable { mutableStateOf(false) }
     var email by rememberSaveable { mutableStateOf("") }
@@ -200,6 +202,17 @@ fun AuthScreen(
                 color = colors.onSurfaceVariant,
                 textAlign = TextAlign.Center,
             )
+
+            // A-3: internet yokken giriş yapmadan önce laptopa (yerel sunucu) geçilebilmeli.
+            if (onServer != null) {
+                TextButton(onClick = onServer, enabled = !isBusy) {
+                    Text(
+                        "Sunucu: ${serverName ?: "Canlı sunucu"} · Değiştir",
+                        style = MaterialTheme.typography.bodySmall,
+                        textAlign = TextAlign.Center,
+                    )
+                }
+            }
         }
     }
 }

@@ -125,7 +125,7 @@ yeni konsol devralır. Eski web'de yalnız kritik düzeltme yapılır.
   - Dış servise giden yeni kod ya `internetsiz.dis_servis_gerekli(...)` ile 503 döner ya da
     önbellekten çalışır.
   - **P2P (telefondan telefona):** sunucu tarafı var (`uclar/p2p.py`, sözleşme
-    `mobile/docs/P2P_SOZLESMESI.md`), Android tarafı yapılmadı. Zarf biçimi ve imza metni
+    `mobile/docs/P2P_SOZLESMESI.md`), Android tarafı kodda (10 Aralık; `mobile/.../p2p/`), iki gerçek telefonla denenmedi. Zarf biçimi ve imza metni
     sözleşmedir: değişirse `tests/veri/p2p_vektor.json` ve sözleşme birlikte güncellenir.
     Benzetim (`araclar_p2p_simulasyon.py`) sunucuyu sınar, saha teslim oranı ölçmez.
   - Açık işlerin listesi: `INTERNETSIZ_VE_P2P_EKSIKLER.md` §1.1.

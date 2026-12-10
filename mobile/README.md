@@ -40,7 +40,10 @@ Uygulama; sunucunun deprem kataloğu, OpenStreetMap tabanlı harita, yapay zekâ
 - **🔄 Kesintiye Dayanıklı Arka Plan Eşitleme (Batch Sync):** `IncidentSyncWorker` ile 50'lik atomik transaction blokları (`claimPendingBatch`), exponential backoff ve kilit kurtarma (`resetStaleUploading`).
 - **🤖 Backend AI Analizi (NLP & Damage Assessment):** Acil durum metinlerinden ihtiyaç ve aciliyet çıkarımı, fotoğrafta çatlak/bina hasarı ön incelemesi ve bölgesel risk skoru FastAPI backend üzerinden hesaplanır. Sunucu veya model erişilemezse gerçek sonuç üretilmez.
 - **Yaya rotası:** Sunucu, yol ağı ve bilinen engeller üzerinden rota üretir.
-- **Güvende durumu ve SOS:** Kişisel durum bildirimi, konumlu SOS çağrısı, düdük ve flaşör. Aile üyelerinin konum ve pil takibi geliştirme kapsamındadır.
+- **Güvende durumu ve SOS:** Kişisel durum bildirimi ve konumlu SOS çağrısı. SOS bağlantı yokken telefonda kuyruğa girer, bağlantı gelince aynı anahtarla bir kez gider. Düdük ve flaşör Android'de **yok** (düdük yalnız web afetzede sayfasında, `konsol/src/afetzede/duduk.ts`). Aile üyelerinin konum ve pil takibi yapılmadı.
+- **Bildirimlerim ve Ekibim:** Afetzede SOS/ihbarının durumunu ve gelen ekibi canlı görür (SSE `/api/live`); saha ekibi açık görevinin adımlarını işler ve konum paylaşır.
+- **İnternetsiz çalışma:** Laptop sunucusu QR ile eklenir (yerel HTTPS); harita zemini o sunucunun OSM altlığından telefonda çizilir (`feature/map/altlik/`).
+- **Telefondan telefona SOS (P2P):** İmzalı ve şifreli zarf Nearby Connections ile taşınır, internete ulaşan telefon merkeze teslim eder (`mobile/docs/P2P_SOZLESMESI.md`). Kullanıcı açarsa ve uygulama ön plandayken çalışır; **iki gerçek telefonda henüz sınanmadı**.
 - **🎒 Afet Çantası Kontrolü (Emergency Kit Checklist):** Hayati öneme göre sıralanmış, hızlı işaretlenebilir ve izole state ile çalışan kontrol listesi.
 
 ---
@@ -67,7 +70,7 @@ mobile/
 │
 ├── core/
 │   ├── model/                                  # Pure Kotlin Domain Modelleri
-│   ├── database/                               # Room şeması v3, Composite Index, IncidentDao, Migrations
+│   ├── database/                               # Room şeması v7 (ihbar, SOS, P2P zarf/duyuru kuyrukları), Migrations
 │   ├── network/                                # Remote API sözleşmeleri, OkHttp, NetworkMonitor
 │   ├── data/                                   # Bounded Repositories & Local/Remote DataSources
 │   ├── designsystem/                           # Tema ve renk belirteçleri, Tipografi, M3 Bileşenler

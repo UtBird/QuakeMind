@@ -1,7 +1,7 @@
 # P2P sözleşmesi: telefondan telefona SOS, ihbar ve duyuru
 
 **Sürüm:** 1 · **Tarih:** 9 Aralık 2026 · **Sunucu tarafı:** `backend/p2p_zarf.py`, `backend/uclar/p2p.py`
-**Android tarafı:** yapılacak (Deha). Bu belge iki tarafın ortak kuralıdır; bir taraf değişirse belge de değişir.
+**Android tarafı:** 10 Aralık 2026'da kodlandı `[K]` (`core/network/.../p2p/`, `core/data/.../p2p/`, `feature/p2p/`); sabit vektör Kotlin birim testinde geçiyor, emülatörde sunucuya karşı teslim, cihaz kaydı ve duyuru denendi. İki gerçek telefon arası taşıma denenmedi `[Y]`. Bu belge iki tarafın ortak kuralıdır; bir taraf değişirse belge de değişir.
 
 ---
 
@@ -214,7 +214,7 @@ Telefon duyuruyu yalnız gömülü duyuru anahtarıyla doğrulanırsa gösterir 
 
 ## 8. Test vektörü ve uyum
 
-`backend/tests/test_p2p.py::test_sabit_vektor` sabit anahtarlarla bir zarfı doğrular ve açar. Android tarafı aynı vektörü kendi birim testinde doğrulamalı (imza metni, kid, HKDF, AES-GCM). Python referansı: `backend/p2p_zarf.py`; telefon benzetimi: `backend/araclar_p2p_simulasyon.py`.
+`backend/tests/test_p2p.py::test_sabit_vektor` sabit anahtarlarla bir zarfı doğrular ve açar. Android tarafı aynı vektörü kendi birim testinde doğrular (imza metni, kid, HKDF, AES-GCM): `mobile/core/network/src/test/kotlin/com/quakemind/core/network/p2p/P2pKriptoTest.kt` vektörü kopyalamadan buradan okur. Python referansı: `backend/p2p_zarf.py`; telefon benzetimi: `backend/araclar_p2p_simulasyon.py`.
 
 ## 9. Yapılmayanlar (sürüm 1)
 

@@ -62,6 +62,9 @@ import com.quakemind.core.designsystem.*
 import com.quakemind.core.model.IncidentType
 import com.quakemind.core.model.GeoPoint
 import com.quakemind.core.model.Urgency
+import com.quakemind.core.model.NlpAnalysis
+import androidx.compose.material3.FilterChip
+import androidx.compose.runtime.LaunchedEffect
 import com.quakemind.feature.location.DeviceLocationFix
 
 private data class ReportCategory(
@@ -97,7 +100,24 @@ fun ReportScreen(
     isLocating: Boolean = false,
     locationError: String? = null,
     onRequestLocation: () -> Unit = {},
+    analysis: NlpAnalysis? = null,
+    analysisFresh: Boolean = false,
+    isAnalyzing: Boolean = false,
+    analysisError: String? = null,
+    onAnalyze: (String) -> Unit = {},
+    onDescriptionChange: (String) -> Unit = {},
+    /** "Metindeki adres" ile gönderim (G-02): konumu sunucu incelemeden alır. */
+    onSubmitTextLocation: ((description: String, type: IncidentType, urgency: Urgency, peopleCount: Int, injuredCount: Int) -> Unit)? = null,
+    /** İhtiyaç talebi (G-12). */
+    onSubmitNeed: ((needs: List<String>, peopleCount: Int, note: String, location: GeoPoint, deviceFix: DeviceLocationFix?) -> Unit)? = null,
+    onPhoto: (() -> Unit)? = null,
+    successNote: String? = null,
 ) {
+    var mode by rememberSaveable { mutableStateOf("metin") }
+    var selectedNeeds by rememberSaveable { mutableStateOf(listOf<String>()) }
+    var needPeople by rememberSaveable { mutableIntStateOf(1) }
+    var needNote by rememberSaveable { mutableStateOf("") }
+    var useTextLocation by rememberSaveable { mutableStateOf(false) }
     var selectedType by rememberSaveable { mutableStateOf(IncidentType.DEBRIS) }
     var selectedUrgency by rememberSaveable { mutableStateOf(Urgency.CRITICAL) }
     var description by rememberSaveable { mutableStateOf("") }
@@ -116,6 +136,16 @@ fun ReportScreen(
     }
 
     val location = if (manualLocation) manualPoint else selectedFix?.point
+    val textLocationAvailable = mode == "metin" && analysisFresh && analysis?.locationResolved == true
+    val usingTextLocation = useTextLocation && textLocationAvailable
+
+    // Modelin önerisi forma yazılır; kullanıcı değiştirebilir (G-02). Tanınmayan kategori seçimi bozmaz.
+    LaunchedEffect(analysis?.analysisId) {
+        val result = analysis ?: return@LaunchedEffect
+        REPORT_CATEGORIES.firstOrNull { it.type == result.category }?.let { selectedType = it.type }
+        if (result.urgencyKnown) selectedUrgency = result.urgency
+        result.peopleMentioned.firstOrNull()?.let { if (peopleCount == 0) peopleCount = it.coerceIn(0, 500) }
+    }
 
     Column(
         modifier = Modifier
@@ -149,7 +179,7 @@ fun ReportScreen(
                 Text("İhbarınız Başarıyla Kaydedildi", fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = Zinc950)
                 Spacer(Modifier.height(6.dp))
                 Text(
-                    "İhbarınız cihazınıza kaydedildi. Sunucuya ulaştığı henüz doğrulanmadı.",
+                    successNote ?: "İhbarınız cihazınıza kaydedildi. Sunucuya ulaştığı henüz doğrulanmadı.",
                     fontSize = 14.sp,
                     color = Zinc500,
                     textAlign = androidx.compose.ui.text.style.TextAlign.Center,
@@ -187,6 +217,44 @@ fun ReportScreen(
                 contentPadding = PaddingValues(horizontal = 18.dp, vertical = 10.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
+                item(key = "report_mode", contentType = "mode") {
+                    Row(Modifier.fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOfNotNull(
+                            "metin" to "Yazılı ihbar",
+                            "ihtiyac" to "İhtiyaç talebi",
+                            if (onPhoto != null) "fotograf" to "Fotoğraf" else null,
+                        ).forEach { (key, label) ->
+                            val selected = mode == key
+                            Surface(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = 44.dp)
+                                    .selectable(selected = selected, role = Role.Tab, onClick = {
+                                        if (key == "fotograf") onPhoto?.invoke() else mode = key
+                                    }),
+                                shape = Shape6dp,
+                                color = if (selected) AfetBlue else Zinc50,
+                                border = BorderZinc200,
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Text(
+                                        label,
+                                        fontSize = 13.sp,
+                                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                        color = if (selected) MaterialTheme.colorScheme.onPrimary else Zinc700,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        if (mode == "ihtiyac") "Su, gıda, barınma gibi ihtiyacını ve kaç kişi olduğunuzu bildir; dağıtımı koordinatörler planlar."
+                        else "Gördüğün hasarı ya da durumu yaz. Bağlantı varsa metin modelde incelenir, koordinatör sonucu görür.",
+                        fontSize = 12.sp, color = Zinc600,
+                    )
+                }
+
                 item(key = "report_gps_chip", contentType = "gps_chip") {
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
@@ -211,6 +279,17 @@ fun ReportScreen(
                                     }
                                 }
                                 TextButton(onClick = { manualLocation = true }) { Text("Koordinatları elle gir") }
+                                if (textLocationAvailable) {
+                                    TextButton(onClick = { useTextLocation = !useTextLocation }) {
+                                        Text(
+                                            if (usingTextLocation) "Cihaz konumunu kullan"
+                                            else "Metindeki adresi kullan: ${analysis?.locationText ?: "çözülen adres"}",
+                                        )
+                                    }
+                                    if (usingTextLocation) {
+                                        Text("İhbar metindeki adrese düşecek; koordinatı sunucu incelemeden alır.", fontSize = 12.sp, color = Zinc600)
+                                    }
+                                }
                             } else {
                                 val coordinatesKeyboard = KeyboardOptions(
                                     keyboardType = KeyboardType.Decimal,
@@ -247,6 +326,54 @@ fun ReportScreen(
                     }
                 }
 
+                if (mode == "ihtiyac") {
+                    item(key = "need_choices", contentType = "needs") {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text("Neye ihtiyacınız var? (birden çok seçebilirsin)", fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = Zinc950)
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                NEED_OPTIONS.forEach { (key, label) ->
+                                    val on = key in selectedNeeds
+                                    FilterChip(
+                                        selected = on,
+                                        onClick = { selectedNeeds = if (on) selectedNeeds - key else selectedNeeds + key },
+                                        label = { Text(label) },
+                                    )
+                                }
+                            }
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Text("Kaç kişisiniz?", fontSize = 14.sp, color = Zinc700, modifier = Modifier.weight(1f))
+                                IconButton(onClick = { if (needPeople > 1) needPeople -= 1 }, modifier = Modifier.size(32.dp).background(Zinc100, CircleShape)) {
+                                    Icon(Icons.Outlined.Remove, contentDescription = "Bir kişi azalt", modifier = Modifier.size(14.dp))
+                                }
+                                Text("$needPeople", fontWeight = FontWeight.SemiBold, fontSize = 16.sp, color = Zinc950)
+                                IconButton(onClick = { if (needPeople < 500) needPeople += 1 }, modifier = Modifier.size(32.dp).background(Zinc100, CircleShape)) {
+                                    Icon(Icons.Outlined.Add, contentDescription = "Bir kişi artır", modifier = Modifier.size(14.dp))
+                                }
+                            }
+                            OutlinedTextField(
+                                value = needNote,
+                                onValueChange = { if (it.length <= 1000) needNote = it },
+                                modifier = Modifier.fillMaxWidth(),
+                                label = { Text("Not (isteğe bağlı)") },
+                                placeholder = { Text("ör. bebek maması, 2 yaşlı", fontSize = 14.sp, color = Zinc400) },
+                                maxLines = 4,
+                                shape = Shape8dp,
+                            )
+                            Button(
+                                onClick = { location?.let { onSubmitNeed?.invoke(selectedNeeds, needPeople, needNote, it, selectedFix) } },
+                                enabled = !isSubmitting && selectedNeeds.isNotEmpty() && location != null && onSubmitNeed != null,
+                                modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp).navigationBarsPadding(),
+                                shape = Shape8dp,
+                                colors = ButtonDefaults.buttonColors(containerColor = AfetCrimson, contentColor = MaterialTheme.colorScheme.onError),
+                            ) {
+                                Text(if (isSubmitting) "Cihaza kaydediliyor..." else "İhtiyaç Talebini Gönder", fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold)
+                            }
+                            if (submissionError != null) Text(submissionError, color = AfetCrimson, fontSize = 12.sp)
+                        }
+                    }
+                }
+
+                if (mode == "metin") {
                 // 2. Category Header
                 item(key = "report_category_header", contentType = "section_header") {
                     Text("İhbar Kategorisi", fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = Zinc950)
@@ -402,7 +529,12 @@ fun ReportScreen(
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedTextField(
                             value = description,
-                            onValueChange = { if (it.length <= 1000) description = it },
+                            onValueChange = {
+                                if (it.length <= 1000) {
+                                    description = it
+                                    onDescriptionChange(it)
+                                }
+                            },
                             modifier = Modifier.fillMaxWidth().heightIn(min = 100.dp),
                             label = { Text("Durum açıklaması") },
                             minLines = 3,
@@ -419,13 +551,28 @@ fun ReportScreen(
                     }
                 }
 
+                item(key = "report_analysis", contentType = "analysis") {
+                    AnalysisCard(
+                        analysis = analysis,
+                        fresh = analysisFresh,
+                        isAnalyzing = isAnalyzing,
+                        error = analysisError,
+                        canAnalyze = description.trim().length >= 5,
+                        onAnalyze = { onAnalyze(description) },
+                    )
+                }
+
                 // 6. Submit Button
                 item(key = "report_submit_button", contentType = "cta") {
                     Button(
                         onClick = {
-                            location?.let { onSubmit(description, selectedType, selectedUrgency, peopleCount, injuredCount, it, selectedFix) }
+                            if (usingTextLocation) {
+                                onSubmitTextLocation?.invoke(description, selectedType, selectedUrgency, peopleCount, injuredCount)
+                            } else {
+                                location?.let { onSubmit(description, selectedType, selectedUrgency, peopleCount, injuredCount, it, selectedFix) }
+                            }
                         },
-                        enabled = !isSubmitting && description.isNotBlank() && location != null,
+                        enabled = !isSubmitting && description.isNotBlank() && (location != null || usingTextLocation),
                         modifier = Modifier
                             .fillMaxWidth()
                             .heightIn(min = 52.dp)
@@ -439,6 +586,63 @@ fun ReportScreen(
                         Text(submissionError, color = AfetCrimson, fontSize = 12.sp)
                     }
                 }
+                }
+            }
+        }
+    }
+}
+
+private val NEED_OPTIONS = listOf(
+    "su" to "Su",
+    "gida" to "Gıda",
+    "barinma" to "Barınma",
+    "isinma" to "Isınma",
+    "ilac" to "İlaç, ilk yardım",
+    "tuvalet" to "Tuvalet, hijyen",
+)
+
+private val NEED_NAMES = NEED_OPTIONS.toMap()
+
+@Composable
+private fun AnalysisCard(
+    analysis: NlpAnalysis?,
+    fresh: Boolean,
+    isAnalyzing: Boolean,
+    error: String?,
+    canAnalyze: Boolean,
+    onAnalyze: () -> Unit,
+) {
+    Surface(modifier = Modifier.fillMaxWidth(), shape = Shape8dp, color = Zinc50, border = BorderZinc200) {
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text("Metin incelemesi", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Zinc950)
+            when {
+                isAnalyzing -> Text("Metin modelde inceleniyor…", fontSize = 12.sp, color = Zinc600)
+                analysis != null && fresh -> {
+                    val label = if (analysis.irrelevant) "Model metni afetle ilgisiz buldu" else analysis.categoryLabel ?: "Kategori belirsiz"
+                    Text("Model: $label", fontSize = 13.sp, color = Zinc900, fontWeight = FontWeight.Medium)
+                    if (analysis.urgencyKnown && !analysis.irrelevant) {
+                        Text("Önerilen aciliyet: ${URGENCY_OPTIONS.first { it.first == analysis.urgency }.second}", fontSize = 12.sp, color = Zinc700)
+                    }
+                    analysis.locationText?.let {
+                        Text("Metindeki yer: $it" + if (analysis.locationResolved) "" else " (haritada bulunamadı)", fontSize = 12.sp, color = Zinc700)
+                    }
+                    if (analysis.needs.isNotEmpty()) {
+                        Text("İhtiyaçlar: " + analysis.needs.joinToString(", ") { NEED_NAMES[it] ?: it }, fontSize = 12.sp, color = Zinc700)
+                    }
+                    if (analysis.peopleMentioned.isNotEmpty()) {
+                        Text("Geçen kişi sayısı: " + analysis.peopleMentioned.joinToString(", "), fontSize = 12.sp, color = Zinc700)
+                    }
+                    Text(
+                        "Kategori ve aciliyet forma öneri olarak yazıldı; değiştirebilirsin. İnceleme ihbarla birlikte gider.",
+                        fontSize = 12.sp, color = Zinc600,
+                    )
+                }
+                analysis != null -> Text("Metin incelemeden sonra değişti; göndermeden önce yeniden inceletin ya da incelemesiz gönderin.", fontSize = 12.sp, color = Zinc600)
+                else -> Text("İsteğe bağlı. Göndermeden incelemezsen gönderirken bir kez denenir; bağlantı yoksa ihbar incelemesiz gider.", fontSize = 12.sp, color = Zinc600)
+            }
+            error?.let { Text(it, fontSize = 12.sp, color = AfetCrimson) }
+            TextButton(onClick = onAnalyze, enabled = canAnalyze && !isAnalyzing) {
+                Text(if (analysis != null) "Yeniden incelet" else "Metni incelet")
             }
         }
     }

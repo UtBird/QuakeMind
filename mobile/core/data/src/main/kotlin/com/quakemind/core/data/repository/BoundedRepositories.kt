@@ -43,6 +43,7 @@ import kotlinx.coroutines.flow.map
 class OfflineFirstIncidentRepository @Inject constructor(
     private val localDataSource: IncidentLocalDataSource,
     private val remoteDataSource: IncidentRemoteDataSource,
+    private val activeServer: com.quakemind.core.network.sunucu.AktifSunucu,
 ) : IncidentRepository {
 
     override fun incidents(): Flow<List<Incident>> = flow {
@@ -54,7 +55,13 @@ class OfflineFirstIncidentRepository @Inject constructor(
     override fun pendingCount(): Flow<Int> = localDataSource.observePendingCount()
 
     override suspend fun saveIncident(draft: IncidentDraft): String {
-        val location = requireNotNull(draft.location) { "İhbar gönderimi için doğrulanmış konum gerekli." }
+        // "Metindeki adres" (G-02): konumu sunucu incelemeden alır; telefonda koordinat yok.
+        val location = if (draft.locationSource == "metin") {
+            require(draft.analysisId != null) { "Metindeki adres için metnin incelenmiş olması gerekir." }
+            draft.location
+        } else {
+            requireNotNull(draft.location) { "İhbar gönderimi için doğrulanmış konum gerekli." }
+        }
         val now = System.currentTimeMillis()
         localDataSource.enqueue(
             IncidentEntity(
@@ -62,8 +69,8 @@ class OfflineFirstIncidentRepository @Inject constructor(
                 serverId = null,
                 type = draft.type.name,
                 description = draft.description,
-                latitude = location.latitude,
-                longitude = location.longitude,
+                latitude = location?.latitude,
+                longitude = location?.longitude,
                 createdAt = now,
                 updatedAt = now,
                 syncStatus = SyncStatus.PENDING,
@@ -76,6 +83,10 @@ class OfflineFirstIncidentRepository @Inject constructor(
                 injuredCount = draft.injuredCount,
                 locationSource = draft.locationSource,
                 locationAccuracyMetres = draft.locationAccuracyMetres,
+                sunucuId = activeServer.aktifId(),
+                tur = draft.kind,
+                analizId = draft.analysisId,
+                ihtiyaclar = draft.needs.takeIf { it.isNotEmpty() }?.joinToString(","),
             ),
         )
         return draft.localId
@@ -106,6 +117,9 @@ class DefaultAlertRepository @Inject constructor(
         emitAll(localDataSource.observeAlerts())
     }
     override fun currentAlerts(): List<Alert> = localDataSource.getAlerts()
+    override suspend fun refresh() {
+        runCatching { remoteDataSource.getAlerts() }.onSuccess { localDataSource.setAlerts(it) }
+    }
     override suspend fun markAllAlertsRead() {
         localDataSource.markAllAlertsRead()
     }
@@ -125,12 +139,33 @@ class DefaultRoutingRepository @Inject constructor(
 class DefaultMapRepository @Inject constructor(
     private val localDataSource: MapLocalDataSource,
     private val remote: MapService? = null,
+    private val fallback: com.quakemind.core.data.ilpaketi.YedekYerKaynagi? = null,
 ) : MapRepository {
     override fun mapPoints(): Flow<List<MapPoint>> = localDataSource.observeMapPoints()
     override fun currentMapPoints(): List<MapPoint> = localDataSource.getMapPoints()
+
+    /**
+     * Önce sunucu. Sunucuya ulaşılamazsa (internetsiz, A-8) telefondaki il paketinden yarıçap
+     * içindeki yerler; her noktanın açıklaması kaynağını ve indirme tarihini yazar. Paket de
+     * yoksa hata yukarı çıkar: boş liste "yakında yer yok" diye okunmasın.
+     */
     override suspend fun refresh(location: GeoPoint) {
         val service = remote ?: return
-        localDataSource.setMapPoints(service.nearby(location))
+        val points = try {
+            service.nearby(location)
+        } catch (e: java.io.IOException) {
+            // Yetki ya da istek hatası (4xx) yedeğe düşmez: kullanıcı asıl sorunu görmeli.
+            val backend = e as? com.quakemind.core.network.real.BackendException
+            if (backend != null && backend.statusCode < 500 && !backend.offlineFeature) throw e
+            val offline = fallback?.yakin(location, OFFLINE_RADIUS_KM).orEmpty()
+            if (offline.isEmpty()) throw e
+            offline
+        }
+        localDataSource.setMapPoints(points)
+    }
+
+    private companion object {
+        const val OFFLINE_RADIUS_KM = 5.0
     }
 }
 
