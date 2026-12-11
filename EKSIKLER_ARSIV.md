@@ -4475,3 +4475,111 @@ okuma yolu var (`load_local_graph_from_cache`) ama yalnız önceden ısıtılmı
 - `pytest`: risk testleri 6/6 (yeni: skoru belirleyen depremlerin sayısı dayanakla tutar, hepsi yarıçap ve eşik içinde; ülke ana şokları giriş ister). `tsc -b`, `kontrol:token` temiz.
 - Yerel konsolda: genel durumda toplanma kümeleri (28 → tıklayınca 17, 7, 3…), üzerine gelince "28 toplanma alanı"; risk modunda Türkiye görünümü, Manisa seçilince hesap alanı, 14 ana şok etiketli, öteki iller sönük; listeden 1953 Gönen M7,3 seçilince harita uçtu ve vurguladı; logo genel duruma götürdü.
 - Ölçülmedi: SOS ve ihbar kümeleri (yerel veride açık SOS ya da ihbar yoktu); canlıda.
+
+---
+
+## J-193 🟠 Saha sunucusu internetsizken dış servisleri zaman aşımına kadar bekliyordu; hangi özelliğin internetsiz çalıştığı yazılı değildi
+**Durum:** KAPALI (28 Kasım 2026) · **Bulundu:** 28 Kasım 2026 (internetsiz çalışma işine dönülünce kod taraması) · **İlgili:** OPTIMIZASYON madde 3, 33, 35; J-170, J-172, J-187, J-198
+
+**Bulgu (kodda tarandı `[K]`).**
+- Dış serviste çalışan uçlar internet yokken zaman aşımını bekliyordu: OSRM yedek rotası 10 sn, karo vekili 20 sn, Wayback ve OAM araması, deprem kataloğu tazeleme. Sonra genel bir hata dönüyordu.
+- Hugging Face istemcisi diskte duran altlık için bile ağa soruyordu; eksik altlıkta internet yokken ayıklanmamış hata çıkıyordu.
+- Hangi özelliğin internetsiz çalıştığı yalnız OPTIMIZASYON madde 33'te elle yazılmış, eskimiş bir tabloda vardı.
+- İnternetsiz kipte uydu analizi yapılamadığı hâlde uydu işçisi açılıp bellek tutuyordu.
+
+**Yapılan.**
+- `backend/internetsiz.py`: `QUAKEMIND_INTERNETSIZ=1` kipi. `fastapi_app` ilk satırlarında uygulanır (HF_HUB_OFFLINE, TRANSFORMERS_OFFLINE, yerel yol maskesi). Dış servis uçları beklemeden 503 ve neden döner (`hasar_analiz`, `risk/refresh_live_data`, `afetzede/sokak-rotasi`, eski OSRM yolu). Eksik altlık indirilmez.
+- `GET /api/internetsiz`: özellik matrisi. Her çağrıda yerel dosyalar ölçülür, yol dönmez. Tablo `MIMARI.md` §14'te.
+- `backend/karo_onbellegi.py`: karo vekilinin disk önbelleği. OAM ve Esri Wayback saklanır (J-172 kuralı), Google saklanmaz. Sınır `QUAKEMIND_KARO_ONBELLEK_MB`. İnternetsiz kipte yalnız önbellekten.
+- İnternetsiz kipte uydu analizi işçisi açılmaz (`internetsiz.uydu_iscisi_gerekli`, `QUAKEMIND_UYDU_ISCISI=1` açar). `/api/hazir` bunu "hazır değil" saymaz. Bedeli: bu kipte tatbikat kapalı, ekran nedenini yazar.
+
+**Ölçüm `[Ö]`** (28 Kasım 2026, i5-12450H, 6,9 GB RAM, arka uç cgroup'u, `memory.stat` anon):
+- Uydu işçisiyle: 3 130 MB (ana süreç 1 288, uydu işçisi 1 198, metin işçisi 1 364 MB RSS; paylaşılan sayfalar nedeniyle toplam RSS anon'u geçer). 2,5 GB tavanda metin modeli yüklenirken çekirdek süreci öldürdü; 3,2 GB tavana dayandı.
+- Uydu işçisi kapalı (internetsiz kip): 2 645 MB.
+
+**Doğrulama.**
+- `tests/test_internetsiz.py` (9): karo önbelleği (Esri bir kez iner, Google her seferinde), internetsiz kipte önbellekten verme ve yoksa 503, OSRM'e gitmeden 1 sn içinde 503, matris ucu giriş ister ve yol vermez, eksik dosya özelliği "hayır" yapar, kip kitaplıkları kapatır, altlık indirme denenmez, önbellek sınırı en eskiyi siler, uydu işçisi anahtarı.
+- Bütün test dosyaları dosya dosya 1,5 GB tavanla: 189 geçti, 1 atlandı (uydu işçisi değişikliğinden önce). Değişiklikten sonra `test_internetsiz.py` + `test_tatbikat_bitir.py` 12/12.
+- Tam uygulama internetsiz kipte açıldı (`/api/hazir` 200, `internetsiz: true`, metin modeli 7,5 sn'de hazır).
+- Ölçülmedi: telefonla saha denemesi. Telefon aynı Wi-Fi'dan konsola bağlanamadı (güvenlik duvarı ya da modem yalıtımı, inceleniyor).
+
+---
+
+## J-194 🔴 Sahada açılan SOS, ihbar ve kapanma yalnız o makinede kalıyordu: merkezle eşitleme yoktu
+**Durum:** KAPALI (28 Kasım 2026) — kalanlar J-195 · **Bulundu:** OPTIMIZASYON madde 31 · **İlgili:** J-193, J-195, J-158, kural 1, 3, 4
+
+**Bulgu.** Hedef mimaride (OPTIMIZASYON Bölüm 0) saha sunucusu internetsiz çalışıp bağlantı gelince merkezle kayıt alışverişi yapmalı. Kodda böyle bir yol yoktu; uydu analizi de (internet ister) sahaya hiç inemiyordu.
+
+**Yapılan.**
+- `depo/esitleme_tablolari.py`: `degisim_gunlugu` (satır başına son değişiklik, tekil; budanmadan satır sayısını geçmez), `gelen_kayitlar`, `esitleme_durumu`. Günlüğü SQLite tetikleyicileri yazar. Rol sonradan açılınca eski kayıtlar bir kez günlüğe girer.
+- `esitleme.py`: düğüm iş parçacığı. Gönder (hasar, kapanma, SOS, ihbar) sonra çek (hasar, kapanma), 30 sn aralık, hatada ikiye katlanır (en çok 10 dk). Ayarlar ortam değişkeninden; iki rol birden ya da kısa anahtar açılışı durdurur.
+- `uclar/esitleme.py`: `POST /al`, `GET /ver` (düğüm anahtarı, sabit zamanlı karşılaştırma); `GET /durum`, `POST /simdi`, `GET /gelen` (koordinatör, yönetici).
+- Kimlik: başka sunucudan gelen satır `<köken>~<kimlik>`. Düğümün kendi gönderdiği satır geri gelmez; gelen satır günlüğe girmez.
+- Merkezde SOS ve ihbar yalnız ham kayıt (iş akışına karışmaz); hasar ve kapanma merkezin tablosuna da yazılır, öteki düğümlere iner.
+- Gönderilmeyenler: tatbikat verisi, ihbar fotoğrafları, ihbarın tekrar-istek anahtarı ve istek özeti.
+
+**Ölçüm `[Ö]`** (`benchmark/esitleme_yazma_olcumu.py`, `benchmark/reports/esitleme_yazma_olcumu.json`; i5-12450H, disk, SQLite 3.54.1, 3×2000 SOS yazması): ortanca 0,043–0,050 ms → düğüm rolünde 0,074–0,081 ms; %95 0,10–0,13 → 0,17–0,21 ms. J-158'in 20 ms yazma bütçesinin çok altında.
+
+**Doğrulama.** `tests/test_esitleme.py` (8): yukarı giden kayıtlar ve tatbikatın gitmemesi, değişen satırın yeniden gitmesi ve eski sürümün yenisini ezmemesi, merkez kapanmasının düğüme inmesi ve geri gönderilmemesi, ikinci düğümün birincinin hasarını alması, merkezde durum değişikliğinin inmesi, geriye dönük doldurma, anahtar ve rol denetimi, bozuk kayıt reddi, bağlantı yokken bekleme ve kaybolmama, ayar hataları.
+- Ölçülmedi: iki gerçek sunucu arasında uçtan uca (bu makinenin RAM'i iki arka uca yetmiyor); test istemcisiyle iki ayrı veritabanı arasında sınandı.
+
+---
+
+## J-201 🟠 Android her açılışta giriş istiyor; kayıtlı oturum geri yüklenmiyor
+**Durum:** KAPALI (10 Aralık 2026, J-200 Faz 4) · **Bulundu:** 9 Aralık 2026 (J-200 Faz 3 emülatör denemesi) · **Kimde:** Geliştirme · **İlgili:** J-200, J-196
+
+Uygulama açılışta her zaman giriş ekranına gidiyor (`AppNavHost` `SplashRoute` → `AuthRoute`; `AuthViewModel` kayıtlı oturuma bakmıyor). Telefonda şifreli jeton ve profil duruyor, istemci de yenilemeyi biliyor: aynı denemede sunucu yeniden başlayınca istemci 401 → `POST /api/oturum/yenile` 200 ile kendiliğinden devam etti `[Ö]`. Yani eksik yalnız açılıştaki karar.
+
+**Neden önemli:** İnternetsiz senaryoda telefon yeniden açılırsa giriş için sunucu gerekir; sunucuya ulaşılamıyorsa uygulamadan SOS gönderilemez (SOS kuyruğu oturumdaki kullanıcı kimliğini ister), yalnız 112 ve SMS kalır. Faz 1'deki "bağlantı yokken SOS kuyrukta bekler" davranışı ancak oturum açıkken işler.
+
+**Önerilen:** Açılışta seçili sunucunun kayıtlı profili varsa doğrudan ana ekrana geçilsin; jetonun geçerliliğini ilk istek ve yenileme belirlesin (yenileme 401 verirse oturum kapanır ve giriş ekranı açılır). Misafir oturumu için de aynı.
+
+**Yapılan `[K]`.** `SplashRoute` artık seçili sunucunun kayıtlı oturumuna bakar: oturum varsa ana ekrana, yoksa girişe (`AppNavHost` `isSignedIn`, `SessionGateViewModel.signedInNow`). Oturum sonradan düşerse (yenileme 401 → oturum silinir) `App.kt` giriş ekranına götürür; giriş, sunucu seçimi, açılış ve tanıtım ekranları bunun dışında. Profil'e "Çıkış yap" eklendi (misafirde "Misafir oturumunu kapat"): `POST /api/oturum/cikis`, sunucuya ulaşılamasa da telefondaki oturum silinir.
+
+**Doğrulama `[Ö]`.** Emülatörde, internetsiz HTTPS laptop sunucusuna karşı: uygulama yeniden kurulup açılınca giriş istemeden ana ekrana geldi; sunucu bu arada yeniden başlatıldığı için erişim jetonu geçersizdi, sunucu günlüğünde 401 → `POST /api/oturum/yenile` 200 → istekler 200. "Çıkış yap" giriş ekranına götürdü, sunucu günlüğünde `/api/oturum/cikis` 200. Ölçülmedi: gerçek telefon, uçak kipinde açılış (oturum var, sunucu yok → ana ekran ve SOS kuyruğu beklenir).
+
+---
+
+## J-196 🟠 Android uygulaması sahadaki yerel sunucuyu bulamıyor: adres derleme anında sabit
+**Durum:** KAPALI (10 Aralık 2026) · **Bulundu:** 28 Kasım 2026 · **Kimde:** Deha (mobil) · **İlgili:** OPTIMIZASYON madde 37
+
+`mobile/core/network/build.gradle.kts` sunucu adresini `BuildConfig.API_BASE_URL` olarak derlemeye gömüyor (varsayılan bulut adresi). Sahada (hotspot, `10.42.0.1`) çalışmak için ayrı derleme gerekiyor. Öneri: uygulama içinde sunucu adresi seçimi ya da mDNS/NSD ile keşif (`_quakemind._tcp`). Debug derlemesi `-PquakemindDebugApiBaseUrl=http://10.42.0.1:8000/` ile yapılabiliyor (http'ye izin veriyor). Bu makinede Gradle'ın 3 GB bellek ayarı arka uçla birlikte RAM'i aşıyor; derlenmedi.
+
+**Sunucu tarafı hazır (29 Kasım 2026, 25 Kasım'daki `feat/cevrimdisi-calisma` işi bu dala katıldı) `[K]`:**
+- Yerel HTTPS: `yerel_tls.py`, `araclar_yerel_sertifika.py` (projeye özel CA + sunucu sertifikası; `veri/tls/` depoya girmez), `QUAKEMIND_TLS=1` ile 8443. Gerçek TLS el sıkışması testte. CA ad kısıtı taşır (29 Kasım): yalnız yerel adlar ve özel IP'ler; kısıtsız CA'yı güvenilir kök olarak kuran bilgisayarda, anahtar sızarsa her site taklit edilebilirdi. Testte, CA anahtarıyla `example.com` için imzalanan sertifika gerçek TLS bağlantısında reddedildi `[Ö]`.
+- Konsol aynı kökenden: `konsol_sunucusu.py` (`QUAKEMIND_KONSOL=1`); `./start.sh --internetsiz` hepsini birlikte açar, laptopun IP'si sertifikada yoksa sunucu sertifikasını yeniler (CA korunur).
+- `GET /api/baglanti` ve konsolda **Profil › Telefon bağlantısı**: QR (adresler + CA parmak izi, parola/jeton yok), hazırlık listesi (`GET /api/internetsiz/hazirlik`, `araclar_internetsiz_hazirla.py`); üst çubukta "İnternetsiz" rozeti.
+- Ağ koruması (`internetsiz.py`): kip açıkken dış adres çözümlemesi API sürecinde ve analiz/metin işçilerinde reddedilir ve sayılır; merkez adresi (`QUAKEMIND_MERKEZ_URL`) muaf. 503 yanıtlarında `X-QuakeMind-Internetsiz: 1`.
+- `POST /api/sos` `Idempotency-Key` (kuyruktan tekrar yeni çağrı açmaz, çağrı kapandıktan sonra da; hız sınırına sayılmaz; farklı gövde 409) ve il paketi uçları `GET /api/il-paketi/...`.
+- Testler: `backend/tests/test_internetsiz_gosterim.py` (43). 29 Kasım, bu makinede (Windows, yeni venv, en güncel paketler) bütün backend testleri dosya dosya 234/234 geçti `[Ö]`. Aynı gün `--internetsiz` düzeninde (geçici sertifika ve veritabanı) sunucu açıldı: HTTPS 8443 yerel CA ile doğrulandı, sistem CA'larıyla reddedildi; konsol aynı adresten; yetkisiz uçlar 401; dış adrese çıkma denemesi 0; metin modeli 67 sn'de ısındı `[Ö]`. Gerçek telefonla denenmedi.
+- Sözleşme: `mobile/docs/BACKEND_INTEGRATION.md` "Yerel sunucu".
+
+**Kalan (Android):** QR okuyup yerel sunucuyu seçme ve yalnız o adresler için yerel CA'ya güvenme (G-16), istekleri sunucunun Wi-Fi ağına bağlama (G-19), verilerin Room'a taşınması (G-21), il paketinin cihazda saklanması (G-22), SOS kuyruğu ve SMS yedeği (G-23). Sonra gerçek telefonla S1 protokolü (`DEMO_CALISTIRMA.md` §8.4).
+
+**Kapanış (10 Aralık 2026) `[Ö]`:** Android tarafı J-200 Faz 2'de yapıldı (QR ile sunucu seçme, yalnız o adreslere yerel CA, Wi-Fi ağına bağlama, Room, il paketi, SOS kuyruğu). Samsung A55 (Android 17) ile önce ev modemi Wi-Fi'ında, sonra laptopun Windows etkin noktasında (192.168.137.1) QR okundu, ilk denemede bağlandı. Android 17'nin yerel ağ izni (`ACCESS_LOCAL_NETWORK`) eksikti, eklendi. Bulgu: Windows etkin noktası laptopun kaynak bağlantısı kesilince kapanıyor; gösterimde ayrı modem kullanılmalı (`DEMO_CALISTIRMA.md` §8.2). Ayrıntı `MOBIL_DEVIR_BELGESI.md` §5a, J-200.
+
+---
+
+## J-202 🟢 Mobilde düdük ve saha ekibi rota çizgisi yoktu (web'de var); eklendi
+**Durum:** KAPALI (10 Aralık 2026, gece) · **Bulundu:** 10 Aralık 2026 (web–mobil karşılaştırması, gerçek telefon testinden sonra) · **Kimde:** — · **İlgili:** J-50 (web düdüğü), J-200, G-14
+
+Web'de SOS kartında düdük var (`konsol/src/afetzede/duduk.ts`, J-50): enkaz altındaki kişinin cihazı üç kısa sesi (3150 Hz) 2,5 sn arayla çalar, ekip sesi duyar; sunucuya bir şey gitmez. Android'de yok (G-14'te README'ye "Android'de düdük ve flaşör yok" diye yazıldı ama madde açılmamıştı). Enkaz altında web'den çok telefon kullanılacağı için bu, mobilde web'den eksik kalan tek afetzede işlevi.
+
+Web ile mobil karşılaştırmasının geri kalanı (10 Aralık) `[K]`: afetzede akışları (SOS + mahalle yedeği, yazılı/fotoğraf/ihtiyaç ihbarı, Bildirimlerim ve gelen ekip, duyurular, tehlike katmanı, tahliye rotası, giriş/kayıt/şifre) iki tarafta da var. Saha ekibi ekranında web, göreve giden rotayı haritada çiziyor; mobil "Olay yerini haritada gör" ile yeri ve yol mesafesini veriyor, rota çizgisi yok (küçük). Koordinasyon konsolu (SOS kuyruğu, sevk, ekipler, hasar, yol, risk, tatbikat, kullanıcılar, işlem kaydı, eşitleme, telefon QR'ı) yalnız web'de; tasarım gereği.
+
+**Yapılan (10 Aralık 2026, gece) `[K]` `[Ö]`:** SOS ekranında 112 kartının altında "Düdük" kartı; SOS gönderilmeden ve internetsiz çalışır. Ses web ile aynı (3150 Hz kare dalga, üç × 0,30 sn, 0,45 sn arayla, 2,5 sn döngü; `feature/duduk/DudukSesi.kt`, 4 birim testi). `DudukServisi` ön plan hizmeti (`mediaPlayback`), `AudioTrack` döngüde, alarm kanalı; başlarken alarm sesini en yükseğe alır, durunca yalnız kullanıcı değiştirmediyse eski düzeye döndürür `[T]`. Bildirimde "Durdur"; bildirim izni ilk basışta istenir, verilmese de çalar. Süre sınırı yok. Samsung A55'te `[Ö]`: ses çıktı (`USAGE_ALARM`, started), alarm sesi 10 → 15, ekran ~30 sn kapalıyken kesilmedi, bildirimden durdurma sesi kesti, hizmeti ve bildirimi kaldırdı, sesi eski düzeye aldı. İlk denemede iki hata bulunup düzeltildi: sesi geri alırken kullanıcının çalarken kıstığı düzeyi eziyordu; bildirim izni istenmediği için "Durdur" bildirimi görünmüyordu.
+
+**Rota çizgisi (10 Aralık 2026, gece) `[K]` `[Ö]`:** sunucu `/api/ekibim` yanıtında rotayı zaten gönderiyordu (`gorev_bicim.py`, `[lon, lat]`), mobil okumuyordu. `ekipGoreviOku` artık `rota` ve `kapanmadanGecer`'i okuyor (`Takip.kt`, birim testi `TakipTest`); Ekibim kartında "Rotayı haritada göster" haritayı açıyor: mavi çizgi rota, nokta ekibin son konumu, işaret olay yeri; harita rotanın tamamına oturuyor. Rota bilinen kapanmadan geçiyorsa web gibi uyarı yazıyor. A55'te 71 noktalı 3,6 km rota çizildi.
+
+**Ölçülmedi:** düdüğün pil tüketimi ve kaç metreden duyulduğu.
+
+---
+
+## J-205 🟠 Telefon etkin nokta olunca ihbar telefonda kuyrukta kalıyordu
+**Durum:** KAPALI (11 Aralık 2026) · **Bulundu:** 11 Aralık 2026 (danışman için internetsiz gösterim kaydı) · **Kimde:** Geliştirme (mobil) · **İlgili:** J-196, J-200 (Faz 1 kuyruk), DEMO_CALISTIRMA §8.2
+
+Gösterimde ağ, Windows etkin noktası kaynak bağlantısız kapandığı için (J-196 kapanış notu) telefonun kendi etkin noktasıyla kuruldu: telefonda mobil veri kapalı, etkin nokta açık; laptop ona bağlı, sunucu laptopta. SOS laptopa gitti, ama yazılı ihbar telefonda kaldı; sunucuya `POST /api/ihbarlar` hiç gelmedi `[Ö]`. Sebep: ihbarları `IncidentSyncWorker` gönderiyor ve iş `NetworkType.CONNECTED` şartıyla kuruluyor (`SyncScheduler`); telefon etkin nokta iken Wi-Fi istemcisi ya da mobil veri ağı olmadığından Android bu şartı hiç sağlamıyor. SOS ekranı ilk gönderimi doğrudan yaptığı için SOS etkilenmedi. 10 Aralık testinde telefon Wi-Fi istemcisiydi, görünmemişti.
+
+**Düzeltme `[K]`:** `scheduleIncidentSync` ağ şartlı işin yanında ağ şartsız bir deneme daha kuruyor (`incident-sync-hemen`, `APPEND_OR_REPLACE`); `IncidentSyncWorker` bu kipte (`HEMEN`) takılı kayıtları sıfırlamıyor ve başarısızlıkta yeniden deneme istemiyor (ağ şartlı iş üstlenir). İdempotens anahtarı aynı kaldığı için iki iş aynı kaydı gönderse de sunucuda tek ihbar açılır.
+
+**Doğrulama `[Ö]`:** birim testleri ve derleme geçti; aynı düzende A55'ten yazılı ihbar `POST /api/ihbarlar` 201 ile sunucuya ulaştı, konsolda model sonucuyla göründü (Enkaz Bildirimi, güven 0,956).

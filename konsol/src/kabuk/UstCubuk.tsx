@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, NavLink, useParams } from 'react-router-dom'
-import { CaretDown, ClipboardText, DeviceMobile, MagnifyingGlass } from '@phosphor-icons/react'
+import { CaretDown, ClipboardText, DeviceMobile, MagnifyingGlass, WifiSlash } from '@phosphor-icons/react'
 import { useOturum } from '@/kimlik/oturum'
 import { MODLAR, modGorunur } from '@/modlar/modlar'
 import { useZaman } from '@/durum/zamanDurumu'
@@ -10,6 +10,7 @@ import { saat } from '@/lib/bicim'
 import { sn } from '@/lib/sinif'
 import { Marka } from './Marka'
 import { ProfilMenusu } from '@/kimlik/ProfilMenusu'
+import { useInternetsizKip } from '@/veri/baglanti'
 
 export function UstCubuk() {
   const { oturum } = useOturum()
@@ -18,6 +19,7 @@ export function UstCubuk() {
   const canliyaDon = useZaman((d) => d.canliyaDon)
   const akis = useCanliAkisDurumu((d) => d.durum)
   const komutPaleti = useKonsol((d) => d.komutPaleti)
+  const internetsiz = useInternetsizKip().data === true
   // Afetzede ekranını önizleyebilen roller (App.tsx'teki /afetzede kapısıyla aynı).
   const onizleyebilir = oturum?.rol === 'koordinator' || oturum?.rol === 'yonetici'
 
@@ -108,6 +110,10 @@ export function UstCubuk() {
         </Link>
       )}
 
+      {/* İnternetsiz kip (J-193): sunucu dışarı çıkmıyor; uydu karosu, Wayback,
+          OSRM gibi dış servisler kapalı. Renk nötr: kırmızı/sarı aciliyete ayrılı. */}
+      {internetsiz && <InternetsizRozeti baglantiyaGit={onizleyebilir} />}
+
       {/* Canlı / Geçmiş rozeti — ARAYUZ §10 */}
       <span className="flex shrink-0 items-center gap-2 text-small whitespace-nowrap text-ink-2" title={baglantiMetni}>
         <span
@@ -134,6 +140,29 @@ export function UstCubuk() {
       {/* Profil menüsü (J-183): hesap ayarları ve çıkış. */}
       <ProfilMenusu />
     </header>
+  )
+}
+
+function InternetsizRozeti({ baglantiyaGit }: { baglantiyaGit: boolean }) {
+  const ortak =
+    'flex shrink-0 items-center gap-1.5 rounded-badge border border-line-2 px-2 py-1 text-small whitespace-nowrap text-ink-2'
+  const baslik =
+    'Sunucu internetsiz kipte: dış servisler (Wayback, yedek rota, önbellekte olmayan uydu karosu) kapalı; veriler yerel'
+  const ic = (
+    <>
+      <WifiSlash size={14} aria-hidden />
+      <span className="hidden xl:inline">İnternetsiz</span>
+    </>
+  )
+  // Koordinasyon rozetten bağlantı ve hazırlık ekranına gider; saha yalnız görür.
+  return baglantiyaGit ? (
+    <Link to="/baglanti" title={baslik} aria-label="İnternetsiz kip: telefon bağlantısı ve hazırlık" className={sn(ortak, 'hover:bg-hover hover:text-ink')}>
+      {ic}
+    </Link>
+  ) : (
+    <span title={baslik} aria-label="İnternetsiz kip" className={ortak}>
+      {ic}
+    </span>
   )
 }
 

@@ -19,6 +19,10 @@ const AfetzedeEkrani = lazy(() =>
   import('@/afetzede/AfetzedeEkrani').then((m) => ({ default: m.AfetzedeEkrani })),
 )
 // Saha ekibinin telefondaki görev ekranı (J-54); harita motorunu indirmez.
+// Telefon bağlantısı (G-16): QR kütüphanesi yalnız bu sayfayla iner.
+const TelefonBaglantisi = lazy(() =>
+  import('@/kimlik/TelefonBaglantisi').then((m) => ({ default: m.TelefonBaglantisi })),
+)
 const EkipEkrani = lazy(() => import('@/ekip/EkipEkrani').then((m) => ({ default: m.EkipEkrani })))
 
 export function App() {
@@ -36,6 +40,15 @@ export function App() {
                   element={
                     <RolKapisi izinli={[...ROLLER]}>
                       <HesapAyarlari />
+                    </RolKapisi>
+                  }
+                />
+                {/* İnternetsiz gösterim (G-16): telefonların okutacağı QR ve hazırlık. */}
+                <Route
+                  path="/baglanti"
+                  element={
+                    <RolKapisi izinli={['koordinator', 'yonetici']}>
+                      <TelefonBaglantisi />
                     </RolKapisi>
                   }
                 />

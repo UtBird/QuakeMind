@@ -46,6 +46,12 @@ data class IncidentDraft(
     val locationAccuracyMetres: Float? = null,
     /** Retain the original request body when retrying a pre-v3 queued report. */
     val legacyPayload: Boolean = false,
+    /** Sunucudaki ihbar türü: "metin" | "ihtiyac" | "fotograf". Boşsa eski kayıt, tür kategoriden çıkarılır. */
+    val kind: String? = null,
+    /** `POST /api/afetzede/metin-analiz` ya da `fotograf-analiz` sonucunun kimliği (30 dk yaşar). */
+    val analysisId: String? = null,
+    /** İhtiyaç talebinde sunucu kimlikleri: su, gida, barinma, isinma, ilac, tuvalet (G-12). */
+    val needs: List<String> = emptyList(),
 )
 
 @Serializable
@@ -128,6 +134,18 @@ data class NlpAnalysis(
     val urgency: Urgency,
     val confidence: Float,
     val requiresHumanReview: Boolean,
+    /** İhbara bağlanacak inceleme (G-02); yalnız aynı metinle geçerli. */
+    val analysisId: String? = null,
+    /** Modelin kendi kategori adı ("Enkaz Bildirimi" …); ilgisizse null. */
+    val categoryLabel: String? = null,
+    /** Metindeki adres koordinata çözüldü mü ("metindeki adres" seçeneği bunun varlığına bağlı). */
+    val locationResolved: Boolean = false,
+    /** Metinde geçen kişi sayıları ("3 kişi"), sırayla. */
+    val peopleMentioned: List<Int> = emptyList(),
+    /** Model "ilgisiz" dedi. */
+    val irrelevant: Boolean = false,
+    /** Aciliyet modelden geldi mi (Belirsiz kategoride gelmez; o zaman `urgency` yalnız yer tutucudur). */
+    val urgencyKnown: Boolean = true,
 )
 
 @Serializable
@@ -162,6 +180,11 @@ data class UserSession(
     val phone: String = "+90 (532) *** ** 42",
     val bloodType: String = "A Rh+",
     val isVolunteer: Boolean = false,
+    /** Sunucudaki hesap kimliği (`GET /api/oturum/ben` → `id`); oturum yoksa boş. */
+    val userId: String = "",
+    /** Geçici şifreyle açılmış hesap: şifre değişmeden sunucu korumalı uçlarda 403 verir (J-157, G-03). */
+    val mustChangePassword: Boolean = false,
+    val email: String = "",
 )
 
 object Capability {

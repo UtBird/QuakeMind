@@ -8,6 +8,9 @@ import com.quakemind.core.model.IncidentDraft
 import com.quakemind.core.model.NlpAnalysis
 import com.quakemind.core.model.RouteOption
 import com.quakemind.core.model.UserSession
+import com.quakemind.core.model.SosIstegi
+import com.quakemind.core.model.SosYaniti
+import com.quakemind.core.model.SecilebilirYer
 import com.quakemind.core.model.MapPoint
 import kotlinx.coroutines.flow.Flow
 
@@ -23,6 +26,10 @@ interface AuthService {
     suspend fun register(email: String, fullName: String, password: String): UserSession =
         throw UnsupportedOperationException("Gerçek kimlik servisi gerekli.")
     suspend fun logout() {}
+
+    /** Kişinin kendi şifresi (`POST /api/oturum/sifre`). Eski oturumlar düşer, yenisi saklanır. */
+    suspend fun changePassword(currentPassword: String, newPassword: String): UserSession =
+        throw UnsupportedOperationException("Gerçek kimlik servisi gerekli.")
 }
 
 interface EarthquakeService {
@@ -41,10 +48,6 @@ interface NlpAnalysisService {
 
 interface DamageDetectionService {
     suspend fun analyze(uploadId: String, analysisType: String): DamageResult
-}
-
-interface RoadStatusService {
-    suspend fun roadSegments(bounds: String): List<RoadSegment>
 }
 
 interface MapService {
@@ -69,13 +72,14 @@ interface UserSafetyService {
 }
 
 interface SosService {
-    /** Returns the server-issued SOS identifier after the call has been accepted. */
-    suspend fun send(
-        location: GeoPoint,
-        priority: String = "kritik",
-        message: String? = null,
-        peopleCount: Int? = null,
-    ): String
+    /**
+     * `POST /api/sos`. Aynı SOS'un bütün denemeleri aynı [idempotencyKey]'i taşır; sunucu
+     * ikinci kez kayıt açmaz (G-23). Kabul edilmezse [com.quakemind.core.network.real.BackendException].
+     */
+    suspend fun send(istek: SosIstegi, idempotencyKey: String): SosYaniti
+
+    /** Konum alınamazsa seçilecek yerler (`GET /api/altlik/yerler`). */
+    suspend fun places(): List<SecilebilirYer>
 }
 
 interface UploadService {
@@ -83,7 +87,18 @@ interface UploadService {
     suspend fun cancel(uploadId: String)
 }
 
-data class DamageResult(val type: String, val confidence: Float, val risk: String, val riskScore: Int = 0)
-data class RoadSegment(val id: String, val status: String, val updatedAt: String)
+data class DamageResult(
+    val type: String,
+    val confidence: Float,
+    val risk: String,
+    val riskScore: Int = 0,
+    /** İhbara bağlanacak inceleme (G-01); sunucuda 30 dakika yaşar. */
+    val analysisId: String? = null,
+    /** catlak | bina | ikisi */
+    val model: String = "ikisi",
+    val hasDamage: Boolean = false,
+    /** Her tespit için "Çatlak · güven %83". */
+    val detections: List<String> = emptyList(),
+)
 data class RiskResult(val score: Int, val factors: List<String>, val updatedAt: String)
 data class UploadTicket(val id: String, val uploadUrl: String)

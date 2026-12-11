@@ -32,3 +32,5 @@ PyJWT
 matplotlib
 pytest
 httpx
+cryptography
+psutil

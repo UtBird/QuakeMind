@@ -14,6 +14,9 @@ import com.quakemind.core.model.NlpAnalysis
 import com.quakemind.core.model.RouteOption
 import com.quakemind.core.model.Urgency
 import com.quakemind.core.model.UserSession
+import com.quakemind.core.model.ZamanBicimi
+import com.quakemind.core.model.SosIstegi
+import com.quakemind.core.model.SosYaniti
 import com.quakemind.core.network.api.AuthService
 import com.quakemind.core.network.api.DamageDetectionService
 import com.quakemind.core.network.api.DamageResult
@@ -23,8 +26,6 @@ import com.quakemind.core.network.api.NlpAnalysisService
 import com.quakemind.core.network.api.NotificationService
 import com.quakemind.core.network.api.RiskAssessmentService
 import com.quakemind.core.network.api.RiskResult
-import com.quakemind.core.network.api.RoadSegment
-import com.quakemind.core.network.api.RoadStatusService
 import com.quakemind.core.network.api.RoutingService
 import com.quakemind.core.network.api.UploadService
 import com.quakemind.core.network.api.UploadTicket
@@ -36,6 +37,9 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.JsonPrimitive
+import com.quakemind.core.model.SecilebilirYer
 import kotlinx.serialization.json.put
 import java.io.IOException
 import javax.inject.Inject
@@ -69,6 +73,9 @@ fun mapProfile(profile: JsonObject): UserSession {
         phone = "",
         bloodType = "",
         isVolunteer = role != "afetzede",
+        userId = profile.text("id"),
+        mustChangePassword = profile["sifreDegismeli"].bool(),
+        email = profile.text("eposta"),
     )
 }
 
@@ -103,6 +110,11 @@ class BackendAuthService @Inject constructor(
     }
 
     override suspend fun logout() = client.closeSession()
+
+    override suspend fun changePassword(currentPassword: String, newPassword: String): UserSession {
+        val answer = client.changePassword(currentPassword, newPassword)
+        return mapProfile(answer["kullanici"].obj() ?: throw IOException("Profil yanıtı eksik."))
+    }
 }
 
 @Singleton
@@ -155,32 +167,7 @@ class BackendIncidentService @Inject constructor(
     private val client: BackendClient,
 ) : IncidentService {
     override suspend fun create(draft: IncidentDraft, idempotencyKey: String): Incident {
-        val location = draft.location ?: throw IllegalArgumentException("İhbar konumu seçilmedi.")
-        val needs = when (draft.type) {
-            IncidentType.WATER -> "su"
-            IncidentType.FOOD -> "gida"
-            IncidentType.SHELTER -> "barinma"
-            IncidentType.MEDICAL -> "ilac"
-            else -> null
-        }
-        val body = buildJsonObject {
-            put("tur", if (needs != null) "ihtiyac" else "metin")
-            put("metin", draft.description)
-            put("lon", location.longitude)
-            put("lat", location.latitude)
-            put("konumKaynagi", draft.locationSource)
-            if (needs != null) {
-                put("ihtiyaclar", kotlinx.serialization.json.buildJsonArray { add(kotlinx.serialization.json.JsonPrimitive(needs)) })
-                if (draft.legacyPayload && draft.peopleCount > 0) put("kisiSayisi", draft.peopleCount)
-            }
-            if (!draft.legacyPayload) {
-                put("bildirilenKategori", draft.type.name)
-                put("bildirilenAciliyet", draft.urgency.name)
-                put("mahsurSayisi", draft.peopleCount)
-                put("yaraliSayisi", draft.injuredCount)
-                draft.locationAccuracyMetres?.let { put("konumDogrulukM", it) }
-            }
-        }
+        val body = ihbarGovdesi(draft)
         val data = client.request(
             method = "POST",
             path = "api/ihbarlar",
@@ -227,7 +214,7 @@ class BackendIncidentService @Inject constructor(
             status = data.text("durum", "yeni"),
             latitude = data["lat"].number() ?: throw IOException("İhbarın koordinatı eksik."),
             longitude = data["lon"].number() ?: throw IOException("İhbarın koordinatı eksik."),
-            timestamp = data["zaman"].string().orEmpty(),
+            timestamp = ZamanBicimi.metinden(data["zaman"].string()),
         )
     }
 }
@@ -238,31 +225,24 @@ class BackendNlpService @Inject constructor(private val client: BackendClient) :
         val data = client.request("POST", "api/afetzede/metin-analiz", buildJsonObject {
             put("metin", text)
         }).obj() ?: throw IOException("Metin analizi yanıtı boş.")
-        val category = data.text("kategori").lowercase()
-        val incidentType = when {
-            category.contains("enkaz") || category.contains("gocuk") -> IncidentType.DEBRIS
-            category.contains("saglik") || category.contains("yarali") -> IncidentType.INJURED
-            category.contains("yangin") -> IncidentType.FIRE
-            category.contains("su") -> IncidentType.WATER
-            category.contains("gida") -> IncidentType.FOOD
-            category.contains("barin") -> IncidentType.SHELTER
-            else -> IncidentType.OTHER
-        }
-        val priority = data["aciliyet"].number()
+        val label = data.text("kategori").takeIf { it.isNotBlank() }
+        val urgency = metinAciliyeti(data["aciliyet"].number())
         val confidence = (data["guven"].number() ?: 0.0).toFloat()
+        val irrelevant = data["ilgisiz"].bool()
         return NlpAnalysis(
-            category = incidentType,
+            // Tam eşleşme (G-02); tanınmayan kategori OTHER olur, form seçimini değiştirmez.
+            category = metinKategorisi(label) ?: IncidentType.OTHER,
             locationText = data["konumMetin"].string(),
-            needs = emptyList(),
-            urgency = when {
-                priority == null -> Urgency.MEDIUM
-                priority >= 4 -> Urgency.CRITICAL
-                priority >= 3 -> Urgency.HIGH
-                priority >= 2 -> Urgency.MEDIUM
-                else -> Urgency.LOW
-            },
+            needs = data.entriesList("ihtiyaclar").map { it.text("ihtiyac") }.filter { it in IHTIYAC_KIMLIKLERI }.distinct(),
+            urgency = urgency ?: Urgency.MEDIUM,
             confidence = confidence,
-            requiresHumanReview = data["ilgisiz"].bool() || confidence < 0.75f,
+            requiresHumanReview = irrelevant || confidence < 0.75f,
+            analysisId = data.text("analizId").takeIf { it.isNotBlank() },
+            categoryLabel = label,
+            locationResolved = data["konum"].obj() != null,
+            peopleMentioned = data.entriesList("kisiler").mapNotNull { it["sayi"].number()?.toInt() },
+            irrelevant = irrelevant,
+            urgencyKnown = urgency != null,
         )
     }
 }
@@ -282,33 +262,26 @@ class BackendDamageDetectionService @Inject constructor(
             put("imageBase64", uploadId)
             put("model", model)
         }).obj() ?: throw IOException("Görsel analiz yanıtı eksik.")
-        val detection = data.entriesList("tespitler")
-            .filter { it["hasar"].bool() }
-            .maxByOrNull { it["skor"].number() ?: 0.0 }
+        val detections = data.entriesList("tespitler")
+        val damaged = detections.filter { it["hasar"].bool() }
+        val detection = damaged.maxByOrNull { it["skor"].number() ?: 0.0 }
+        val summary = detections.map { "${it.text("ad", "Tespit")} · güven %${((it["guven"].number() ?: 0.0) * 100).roundToInt()}" }
+        val analysisId = data.text("analizId").takeIf { it.isNotBlank() }
         return if (detection != null) {
             DamageResult(
                 type = detection.text("ad", "Model tespiti"),
                 confidence = (detection["guven"].number() ?: 0.0).toFloat(),
                 risk = "Ön inceleme: hasar işaretlendi",
                 riskScore = ((detection["skor"].number() ?: 0.0) * 100).roundToInt(),
+                analysisId = analysisId,
+                model = model,
+                hasDamage = true,
+                detections = summary,
             )
         } else {
-            DamageResult(type = "Model hasar işaretlemedi", confidence = 0f, risk = "Tespit yok", riskScore = 0)
-        }
-    }
-}
-
-@Singleton
-class BackendRoadStatusService @Inject constructor(private val client: BackendClient) : RoadStatusService {
-    override suspend fun roadSegments(bounds: String): List<RoadSegment> {
-        val params = if (bounds.isBlank()) emptyMap() else mapOf("kutu" to bounds)
-        val data = client.request("GET", "api/katman/kapanmalar", params = params).obj()
-            ?: return emptyList()
-        return data.entriesList("kayitlar").map { row ->
-            RoadSegment(
-                id = row.text("id"),
-                status = "CLOSED",
-                updatedAt = row.text("zaman"),
+            DamageResult(
+                type = "Model hasar işaretlemedi", confidence = 0f, risk = "Tespit yok", riskScore = 0,
+                analysisId = analysisId, model = model, hasDamage = false, detections = summary,
             )
         }
     }
@@ -423,23 +396,29 @@ class BackendRiskAssessmentService @Inject constructor(private val client: Backe
     }
 }
 
+/**
+ * Sunucu bildirim önemini `acil | uyari | bilgi` olarak gönderir (`backend/uclar/bildirim.py`).
+ * Eski kayıtlarda görülen `kritik` de acil sayılır. Bilinmeyen değer uyarıdır (G-06).
+ */
+fun alertSeverity(onem: String): AlertSeverity = when (onem.trim().lowercase()) {
+    "acil", "kritik" -> AlertSeverity.CRITICAL
+    "bilgi" -> AlertSeverity.INFO
+    else -> AlertSeverity.WARNING
+}
+
 @Singleton
 class BackendNotificationService @Inject constructor(private val client: BackendClient) : NotificationService {
     override suspend fun inbox(): List<Alert> {
         val result = client.request("GET", "api/bildirimler/aktif").obj()
             ?: return emptyList()
         return result.entriesList("_items").map { data ->
-            val priority = when (data.text("onem")) {
-                "kritik" -> AlertSeverity.CRITICAL
-                "bilgi" -> AlertSeverity.INFO
-                else -> AlertSeverity.WARNING
-            }
+            val priority = alertSeverity(data.text("onem"))
             Alert(
                 id = data.text("id"),
                 title = data.text("baslik"),
                 detail = data.text("metin"),
                 category = "Resmî duyuru",
-                occurredAt = data.text("zaman"),
+                occurredAt = ZamanBicimi.metinden(data["zaman"].string()),
                 isRead = false,
                 severity = priority,
                 location = data.text("konum", "Bölge belirtilmedi"),
@@ -466,30 +445,51 @@ class BackendUserSafetyService @Inject constructor(private val client: BackendCl
     }
 }
 
+/** Sunucuya giden SOS gövdesi. Her denemede aynı olmalı (sunucu gövde özetini karşılaştırır). */
+fun sosGovdesi(istek: SosIstegi): JsonObject = buildJsonObject {
+    put("lon", istek.lon)
+    put("lat", istek.lat)
+    put("oncelik", istek.oncelik)
+    put("kanal", "android")
+    put("konumKaynagi", istek.konumKaynagi)
+    put("durumSecildi", istek.durumSecildi)
+    istek.konumDogrulukM?.let { put("konumDogrulukM", it) }
+    istek.mahalle?.takeIf { it.isNotBlank() }?.let { put("mahalle", it.take(120)) }
+    istek.kisiSayisi?.let { put("kisiSayisi", it) }
+    if (istek.ihtiyaclar.isNotEmpty()) {
+        put("ihtiyaclar", buildJsonArray { istek.ihtiyaclar.forEach { add(JsonPrimitive(it)) } })
+    }
+    istek.metin?.takeIf { it.isNotBlank() }?.let { put("metin", it.take(500)) }
+}
+
 @Singleton
 class BackendSosService @Inject constructor(private val client: BackendClient) : SosService {
-    override suspend fun send(
-        location: GeoPoint,
-        priority: String,
-        message: String?,
-        peopleCount: Int?,
-    ): String {
-        require(location.latitude in -90.0..90.0 && location.longitude in -180.0..180.0) {
-            "Geçerli GPS konumu gerekli."
-        }
-        require(priority in setOf("kritik", "yuksek", "orta")) { "Geçersiz öncelik." }
-        val response = client.request("POST", "api/sos", buildJsonObject {
-            put("lon", location.longitude)
-            put("lat", location.latitude)
-            put("oncelik", priority)
-            put("kanal", "android")
-            put("konumKaynagi", "gps")
-            put("durumSecildi", priority != "kritik")
-            if (!message.isNullOrBlank()) put("metin", message.take(500))
-            if (peopleCount != null) put("kisiSayisi", peopleCount)
-        }).obj() ?: throw IOException("SOS sunucu yanıtı okunamadı.")
-        return response["id"].string()?.takeIf { it.isNotBlank() }
+    override suspend fun send(istek: SosIstegi, idempotencyKey: String): SosYaniti {
+        require(istek.lat in -90.0..90.0 && istek.lon in -180.0..180.0) { "Geçerli konum gerekli." }
+        require(istek.oncelik in setOf("kritik", "yuksek", "orta")) { "Geçersiz öncelik." }
+        val response = client.request("POST", "api/sos", sosGovdesi(istek), idempotencyKey = idempotencyKey).obj()
+            ?: throw IOException("SOS sunucu yanıtı okunamadı.")
+        val id = response["id"].string()?.takeIf { it.isNotBlank() }
             ?: throw IOException("SOS için sunucu kayıt numarası döndürmedi.")
+        return SosYaniti(
+            id = id,
+            durum = response.text("durum", "bekliyor"),
+            guncellendi = response["guncellendi"].bool(),
+            tekrar = response["tekrar"].bool(),
+        )
+    }
+
+    override suspend fun places(): List<SecilebilirYer> {
+        val data = client.request("GET", "api/altlik/yerler").obj() ?: return emptyList()
+        return data.entriesList("yerler").mapNotNull { yer ->
+            SecilebilirYer(
+                ad = yer["ad"].string()?.takeIf { it.isNotBlank() } ?: return@mapNotNull null,
+                tur = yer.text("tur"),
+                lat = yer["lat"].number() ?: return@mapNotNull null,
+                lon = yer["lon"].number() ?: return@mapNotNull null,
+                bolgeAd = yer.text("bolgeAd"),
+            )
+        }
     }
 }
 

@@ -9,6 +9,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.automirrored.outlined.ShortText
+import androidx.compose.material.icons.automirrored.outlined.ListAlt
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
@@ -56,6 +57,10 @@ fun HomeScreen(
     onProfile: () -> Unit,
     onIncident: (String) -> Unit,
     onRequestLocation: () -> Unit = {},
+    onTracking: () -> Unit = {},
+    onTeam: () -> Unit = {},
+    nearbyPanel: @Composable () -> Unit = {},
+    announcements: List<com.quakemind.feature.p2p.DuyuruOzeti> = emptyList(),
 ) {
     HomeScreen(
         state = HomeUiState(
@@ -79,6 +84,10 @@ fun HomeScreen(
         onProfile = onProfile,
         onIncident = onIncident,
         onRequestLocation = onRequestLocation,
+        onTracking = onTracking,
+        onTeam = onTeam,
+        nearbyPanel = nearbyPanel,
+        announcements = announcements,
     )
 }
 
@@ -99,9 +108,19 @@ fun HomeScreen(
     onProfile: () -> Unit,
     onIncident: (String) -> Unit,
     onRequestLocation: () -> Unit = {},
+    onTracking: () -> Unit = {},
+    onTeam: () -> Unit = {},
+    nearbyPanel: @Composable () -> Unit = {},
+    announcements: List<com.quakemind.feature.p2p.DuyuruOzeti> = emptyList(),
     modifier: Modifier = Modifier,
 ) {
     val listState = rememberLazyListState()
+    // A-P8: yeni duyuru listenin başına eklenir; LazyColumn görünen öğeyi yerinde tuttuğu için
+    // duyuru görünür alanın üstünde kalırdı. Kullanıcı en üst bölgedeyse başa dönülür.
+    val newestAnnouncement = announcements.firstOrNull()
+    androidx.compose.runtime.LaunchedEffect(newestAnnouncement) {
+        if (newestAnnouncement != null && listState.firstVisibleItemIndex <= 2) listState.animateScrollToItem(0)
+    }
     var filter by rememberSaveable { mutableStateOf("Tümü") }
     var showAll by rememberSaveable { mutableStateOf(false) }
     val earthquakes = remember(state.earthquakes, state.deviceLocation) {
@@ -138,6 +157,21 @@ fun HomeScreen(
         ) {
             if (!state.online || state.pendingCount > 0) {
                 item(key = "offline", contentType = "status") { OfflineModeBanner(state.pendingCount) }
+            }
+            if (announcements.isNotEmpty()) {
+                // A-P8: merkezin imzalı duyurusu (sunucudan ya da telefondan telefona geldi).
+                item(key = "announcements", contentType = "alerts") {
+                    QuakeCard {
+                        Text("Merkezden duyuru", style = MaterialTheme.typography.titleMedium)
+                        announcements.forEach { d ->
+                            Spacer(Modifier.height(8.dp))
+                            Text(d.baslik, style = MaterialTheme.typography.titleSmall)
+                            Text(d.metin, style = MaterialTheme.typography.bodyMedium)
+                        }
+                        Spacer(Modifier.height(6.dp))
+                        Text("İmzası doğrulandı · QuakeMind merkezi", style = MaterialTheme.typography.bodySmall, color = Zinc500)
+                    }
+                }
             }
             item(key = "location", contentType = "location") {
                 LocationSummary(state, onRequestLocation)
@@ -193,6 +227,20 @@ fun HomeScreen(
                             }
                         }
                     }
+                }
+            }
+            item(key = "tracking", contentType = "tools") {
+                QuakeCard {
+                    // G-08: gönderdiği SOS ve ihbarın durumu, gelen ekip.
+                    ToolRow("Bildirimlerim · SOS ve ihbarlarımın durumu", Icons.AutoMirrored.Outlined.ListAlt, onTracking)
+                    if (state.session?.capabilities?.contains("operations.view") == true) {
+                        HorizontalDivider(Modifier.padding(vertical = 4.dp), color = Zinc200)
+                        // G-07: saha ekibinin açık görevi ve adımları.
+                        ToolRow("Ekibim · açık görev", Icons.Outlined.Groups, onTeam)
+                    }
+                    HorizontalDivider(Modifier.padding(vertical = 8.dp), color = Zinc200)
+                    // A-P9: telefondan telefona SOS taşıma.
+                    nearbyPanel()
                 }
             }
             item(key = "preparedness", contentType = "tools") {
@@ -417,10 +465,8 @@ private fun distanceLabel(distanceKm: Double): String {
     return "${tenths / 10}.${tenths % 10} km"
 }
 
-private fun compactTimestamp(value: String): String = value
-    .replace('T', ' ')
-    .removeSuffix("Z")
-    .take(16)
+/** Katalog saati UTC metindir; Türkiye saatiyle gösterilir (G-06). */
+private fun compactTimestamp(value: String): String = com.quakemind.core.model.ZamanBicimi.metinden(value)
 
 private fun haversineKm(from: GeoPoint, to: GeoPoint): Double {
     val lat1 = Math.toRadians(from.latitude)

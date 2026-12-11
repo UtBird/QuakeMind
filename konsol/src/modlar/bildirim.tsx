@@ -359,7 +359,12 @@ export function BildirimSol() {
 
       <SuAn>
         {son
-          ? `Yayınlandı · ${saat(son.zaman)} · “${son.baslik}”. Afetzede ekranlarına canlı akışla gitti.`
+          ? `Yayınlandı · ${saat(son.zaman)} · “${son.baslik}”. Afetzede ekranlarına canlı akışla gitti.` +
+            (son.p2pDuyuru
+              ? ' Telefonlar arası da yayılacak (imzalı duyuru, 24 saat; geri çekilse de telefonlarda süresi dolana kadar kalır).'
+              : son.p2pDuyuru === false
+                ? ' Telefonlar arası yayılmayacak: sunucuda P2P duyuru anahtarı yok.'
+                : '')
           : yetkili
             ? 'Şablon seç ya da boş başla; önizleme afetzedenin göreceği hâldir.'
             : 'Yalnız görüntüleme.'}

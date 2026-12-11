@@ -31,6 +31,8 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.ChevronRight
+import androidx.compose.material.icons.outlined.ExpandLess
+import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.FilterList
 import androidx.compose.material.icons.outlined.LocationOn
@@ -72,6 +74,7 @@ import androidx.compose.ui.draw.clip
 import com.quakemind.core.designsystem.AfetAccent
 import com.quakemind.core.designsystem.AfetCrimson
 import com.quakemind.core.designsystem.AfetCrimsonMuted
+import com.quakemind.core.designsystem.AfetOrange
 import com.quakemind.core.designsystem.AfetGreen
 import com.quakemind.core.designsystem.BorderZinc200
 import com.quakemind.core.designsystem.Shape8dp
@@ -116,6 +119,7 @@ fun MapScreen(
     state: MapUiState,
     onIncident: (String) -> Unit,
     onRequestLocation: (() -> Unit)? = null,
+    focus: GeoPoint? = null,
 ) {
     val context = LocalContext.current
     val systemTopInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
@@ -130,6 +134,10 @@ fun MapScreen(
     var showFilters by rememberSaveable { mutableStateOf(true) }
     var showPointList by rememberSaveable { mutableStateOf(false) }
     var hasAutoCenteredOnLocation by rememberSaveable { mutableStateOf(false) }
+    var showCevreKaynak by rememberSaveable { mutableStateOf(false) }
+    // Telefon testi (10 Aralık): kart açık gelince haritanın üçte birini kapatıyordu. Kapalı başlar,
+    // tek satırda sayıları gösterir; kaynaklar ve uyarı bir dokunuşta açılır.
+    var showLegend by rememberSaveable { mutableStateOf(false) }
 
     val cameraPositionState = rememberCameraPositionState {
         position = CameraPosition(DefaultMapCenter, 6.5f)
@@ -190,6 +198,13 @@ fun MapScreen(
         else -> 20.dp
     }
 
+    LaunchedEffect(focus) {
+        if (focus != null) {
+            hasAutoCenteredOnLocation = true
+            cameraPositionState.position = CameraPosition(LatLng(focus.latitude, focus.longitude), 15f)
+        }
+    }
+
     LaunchedEffect(state.deviceLocation) {
         val location = state.deviceLocation ?: return@LaunchedEffect
         if (!hasAutoCenteredOnLocation) {
@@ -218,6 +233,8 @@ fun MapScreen(
             cameraPositionState = cameraPositionState,
             contentPadding = PaddingValues(top = topMapInset, bottom = bottomMapInset),
             modifier = Modifier.fillMaxSize().testTag("osm_map"),
+            cevre = state.cevre,
+            focus = focus,
             onPointSelected = { point ->
                 selectedPointId = point.id
                 selectedEarthquakeId = null
@@ -319,6 +336,30 @@ fun MapScreen(
 
             Surface(shape = Shape8dp, color = MaterialTheme.colorScheme.surface) {
                 Column(Modifier.padding(horizontal = 10.dp, vertical = 6.dp)) {
+                    Row(
+                        Modifier.fillMaxWidth().clickable { showLegend = !showLegend }.padding(vertical = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text("Kaynak ve uyarı", color = AfetAccent, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                        state.cevre?.let { c ->
+                            Text(
+                                " · Kapalı yol ${c.kapaliYollar.size}",
+                                color = MaterialTheme.colorScheme.error, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+                            )
+                            Text(
+                                " · Hasar bölgesi ${c.hasarBolgeleri.size}",
+                                color = AfetOrange, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+                            )
+                        }
+                        androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
+                        Icon(
+                            if (showLegend) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
+                            contentDescription = if (showLegend) "Kaynakları gizle" else "Kaynakları göster",
+                            tint = Zinc700,
+                        )
+                    }
+                    state.cevreError?.let { Text(it, color = Zinc600, fontSize = 11.sp) }
+                    if (showLegend) {
                     Text(
                         "Deprem · Ulusal katalog",
                         color = Zinc600, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
@@ -327,8 +368,37 @@ fun MapScreen(
                         "Yakın yerler · AFAD / OpenStreetMap",
                         color = Zinc600, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
                     )
+                    // A-10: yerel sunucuda zemin telefonda kendi altlığımızdan çizilir (internet gerekmez).
+                    if (com.quakemind.feature.map.altlik.LocalAltlikZemini.current != null) {
+                        Text(
+                            "Zemin · QuakeMind altlığı, © OpenStreetMap katkıcıları (ODbL), çevrimdışı",
+                            color = Zinc600, fontSize = 11.sp,
+                        )
+                    }
                     if (filteredPoints.any { it.type == MapPointType.INCIDENT || it.type == MapPointType.CLOSED_ROAD }) {
                         Text("İhbar ve yol kapanışı", color = AfetCrimson, fontSize = 12.sp)
+                    }
+                    // G-10: çevredeki tehlike, kaynağıyla (J-147).
+                    state.cevre?.let { c ->
+                        Text(
+                            "Kapalı yol (${c.kapaliYollar.size}) · uydu analizi",
+                            color = MaterialTheme.colorScheme.error, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+                        )
+                        Text(
+                            "Hasar bölgesi (${c.hasarBolgeleri.size}) · en az 3 bildirim, SOS hariç",
+                            color = AfetOrange, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+                        )
+                        Text(
+                            if (showCevreKaynak) "Kaynağı gizle" else "Kaynak ve uyarı",
+                            color = AfetAccent, fontSize = 12.sp,
+                            modifier = Modifier.clickable { showCevreKaynak = !showCevreKaynak }.padding(vertical = 2.dp),
+                        )
+                        if (showCevreKaynak) {
+                            Text(c.kaynakKapaliYollar, color = Zinc600, fontSize = 11.sp)
+                            Text(c.kaynakHasarBolgeleri, color = Zinc600, fontSize = 11.sp)
+                        }
+                        if (c.uyari.isNotBlank()) Text(c.uyari, color = Zinc700, fontSize = 11.sp)
+                    }
                     }
                 }
             }
@@ -682,10 +752,8 @@ private fun formatDistance(metres: Float): String =
 
 private fun magnitudeLabel(magnitude: Double): String = String.format(TurkishLocale, "%.1f", magnitude)
 
-private fun compactTimestamp(value: String): String = value
-    .replace("T", " ")
-    .substringBefore(".")
-    .take(16)
+/** Katalog saati UTC metindir; Türkiye saatiyle gösterilir (G-06). */
+private fun compactTimestamp(value: String): String = com.quakemind.core.model.ZamanBicimi.metinden(value)
 
 private fun pointTypeLabel(type: MapPointType): String = when (type) {
     MapPointType.ASSEMBLY_AREA -> "Toplanma alanı"

@@ -9,6 +9,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import com.quakemind.core.network.real.userMessage
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -38,6 +39,11 @@ class AuthViewModel @Inject constructor(
             _state.update { it.copy(error = "Ad soyad, e-posta ve şifre gerekli.") }
             return
         }
+        // Sunucu kuralı (`kimlik.kullanici_kaydet`): en az 8 karakter. Göndermeden söyle.
+        if (password.length < 8) {
+            _state.update { it.copy(error = "Şifre en az 8 karakter olmalı.") }
+            return
+        }
         authenticate { authService.register(email.trim(), fullName.trim(), password) }
     }
 
@@ -56,8 +62,14 @@ class AuthViewModel @Inject constructor(
                 _state.update { it.copy(isBusy = false, isAuthenticated = true) }
             } catch (cancel: CancellationException) {
                 throw cancel
+            } catch (e: com.quakemind.core.network.real.BackendException) {
+                // Telefon testi (10 Aralık): sunucu kısa şifreye 422 ve açıklama dönüyordu, ekranda
+                // "internet bağlantınızı kontrol edin" yazıyordu. Sunucu yanıt verdiyse onun sözü gösterilir.
+                val message = e.userMessage().takeIf { e.statusCode in 400..499 && it.isNotBlank() }
+                    ?: "Oturum açılamadı. Bilgilerinizi ve bağlantınızı kontrol edin."
+                _state.update { it.copy(isBusy = false, error = message) }
             } catch (_: Exception) {
-                _state.update { it.copy(isBusy = false, error = "Oturum açılamadı. Bilgilerinizi ve internet bağlantınızı kontrol edin.") }
+                _state.update { it.copy(isBusy = false, error = "Sunucuya ulaşılamadı. Bağlantınızı kontrol edin.") }
             }
         }
     }

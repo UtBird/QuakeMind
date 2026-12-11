@@ -55,7 +55,7 @@ class MockQuakeMindRepositoryTest {
     private val dao = FakeIncidentDao()
     private val localDataSource = RoomIncidentLocalDataSource(dao)
     private val remoteDataSource = DefaultIncidentRemoteDataSource(DevIncidentService())
-    private val incidentRepository = OfflineFirstIncidentRepository(localDataSource, remoteDataSource)
+    private val incidentRepository = OfflineFirstIncidentRepository(localDataSource, remoteDataSource) { "canli" }
 
     // The session repository now reads the same profile state as BackendClient.
     // Mock that authenticated profile source, without Android preferences or network I/O.

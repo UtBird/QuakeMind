@@ -34,6 +34,9 @@ import com.quakemind.feature.preparedness.checklist.ChecklistRoute
 import com.quakemind.feature.preparedness.risk.RiskRoute
 import com.quakemind.feature.profile.ProfileRoute
 import com.quakemind.feature.report.ReportRoute
+import com.quakemind.feature.auth.password.PasswordChangeRoute
+import com.quakemind.feature.server.ServerRoute
+import com.quakemind.feature.ilpaketi.IlPaketiRoute as IlPaketiEkrani
 
 @Composable
 fun AppNavHost(
@@ -43,6 +46,8 @@ fun AppNavHost(
     darkTheme: Boolean,
     onDarkThemeChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
+    /** Seçili sunucuda kayıtlı oturum var mı (J-201). */
+    isSignedIn: () -> Boolean = { false },
 ) {
     // Navigation remembers the graph builder. Read appearance from current state inside destinations.
     val currentDarkTheme = rememberUpdatedState(darkTheme)
@@ -65,7 +70,13 @@ fun AppNavHost(
         composable<SplashRoute> {
             SplashRoute(
                 onFinished = {
-                    val destination = if (onboardingCompleted) AuthRoute else OnboardingRoute
+                    // J-201: kayıtlı oturum varsa giriş istenmez. İnternetsiz telefon yeniden
+                    // açılınca da SOS kuyruğu çalışır (giriş sunucu ister, kuyruk istemez).
+                    val destination = when {
+                        !onboardingCompleted -> OnboardingRoute
+                        isSignedIn() -> HomeRoute
+                        else -> AuthRoute
+                    }
                     navController.navigate(destination) {
                         popUpTo(SplashRoute) { inclusive = true }
                     }
@@ -92,6 +103,7 @@ fun AppNavHost(
                 onSuccess = {
                     navController.navigate(HomeRoute) { popUpTo(AuthRoute) { inclusive = true } }
                 },
+                onServer = { navController.navigate(SunucuRoute) },
             )
         }
 
@@ -110,19 +122,38 @@ fun AppNavHost(
                 onOperations = { navController.navigate(OperationsRoute) },
                 onProfile = { navController.navigate(ProfileRoute) },
                 onIncident = { navController.navigate(IncidentDetailRoute(it)) },
+                onTracking = { navController.navigate(TakipRoute) },
+                onTeam = { navController.navigate(EkibimRoute) },
+            )
+        }
+
+        composable<TakipRoute> {
+            com.quakemind.feature.takip.TakipRoute(
+                onBack = { navController.popBackStack() },
+                onShowOnMap = { lat, lon -> navController.navigate(MapRoute(lat, lon)) },
+            )
+        }
+
+        composable<EkibimRoute> {
+            com.quakemind.feature.ekip.EkibimRoute(
+                onBack = { navController.popBackStack() },
+                onShowOnMap = { lat, lon -> navController.navigate(MapRoute(lat, lon)) },
             )
         }
 
         composable<MapRoute>(
             deepLinks = listOf(navDeepLink<MapRoute>(basePath = "quakemind://app/map")),
-        ) {
+        ) { backStack ->
+            val route = backStack.toRoute<MapRoute>()
             MapRoute(
                 onIncident = { navController.navigate(IncidentDetailRoute(it)) },
+                focus = if (route.lat != null && route.lng != null) com.quakemind.core.model.GeoPoint(route.lat, route.lng) else null,
             )
         }
 
         composable<ReportRoute> {
             ReportRoute(
+                onPhoto = { navController.navigate(DamageRoute) },
                 onBack = { navController.popBackStack() },
             )
         }
@@ -137,10 +168,46 @@ fun AppNavHost(
             SosRoute(onBack = { navController.popBackStack() })
         }
 
+        composable<IlPaketiRoute> {
+            IlPaketiEkrani(onBack = { navController.popBackStack() })
+        }
+
+        composable<SunucuRoute> {
+            ServerRoute(
+                onBack = { navController.popBackStack() },
+                onNeedsLogin = {
+                    navController.navigate(AuthRoute) {
+                        popUpTo(navController.graph.id) { inclusive = true }
+                    }
+                },
+            )
+        }
+
+        composable<SifreRoute> { backStack ->
+            val route = backStack.toRoute<SifreRoute>()
+            PasswordChangeRoute(
+                mandatory = route.mandatory,
+                onDone = {
+                    if (!navController.popBackStack()) {
+                        navController.navigate(HomeRoute) { launchSingleTop = true }
+                    }
+                },
+                onLoggedOut = {
+                    navController.navigate(AuthRoute) {
+                        popUpTo(navController.graph.id) { inclusive = true }
+                    }
+                },
+                onBack = { navController.popBackStack() },
+            )
+        }
+
         composable<ProfileRoute> {
             ProfileRoute(
                 onBack = { navController.popBackStack() },
                 onOperations = { navController.navigate(OperationsRoute) },
+                onChangePassword = { navController.navigate(SifreRoute(mandatory = false)) },
+                onServer = { navController.navigate(SunucuRoute) },
+                onProvincePackage = { navController.navigate(IlPaketiRoute) },
                 darkTheme = currentDarkTheme.value,
                 onDarkThemeChange = updateDarkTheme.value,
             )

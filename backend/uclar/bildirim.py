@@ -131,14 +131,27 @@ def bildirim_yayinla(
         gonderen_ad=kul.get("ad_soyad"),
     )
     _yayinla(kayit, "yayinda")
+    # Telefonlar arasi (P2P) yayilsin diye imzali duyuru da uretilir: sunucuya
+    # ulasamayan telefon bildirimi baska telefondan alabilir. Duyuru anahtari
+    # yoksa bildirim yine yayinlanir, yalniz P2P'ye girmez. Imzali duyuru geri
+    # cekilemez (telefonlarda suresi dolana kadar, 24 sa, kalir).
+    p2p_duyuru = None
+    try:
+        from uclar import p2p
+
+        onek = {"acil": "ACİL: ", "uyari": "Uyarı: "}.get(istek.onem, "")
+        p2p_duyuru = p2p.duyuru_uret(onek + baslik, metin, kul["id"])
+    except Exception as e:  # noqa: BLE001 - P2P hatasi bildirimi durdurmaz
+        print(f"Bildirim P2P duyurusu uretilemedi: {e}", flush=True)
     import islem_kaydi
 
     islem_kaydi.kaydet(
         kul, "bildirim_yayinlandi", f"Bildirim yayınlandı ({istek.onem}): {baslik}",
         hedef_tur="bildirim", hedef_id=kayit["id"],
-        ayrinti={"onem": istek.onem, "baslik": baslik, "metin": metin[:500]},
+        ayrinti={"onem": istek.onem, "baslik": baslik, "metin": metin[:500],
+                 "p2pDuyuru": p2p_duyuru["did"] if p2p_duyuru else None},
     )
-    return _bildirim_cikti(kayit, ayrintili=True)
+    return {**_bildirim_cikti(kayit, ayrintili=True), "p2pDuyuru": p2p_duyuru is not None}
 
 
 @yonlendirici.post("/api/bildirimler/{bildirim_id}/kaldir")

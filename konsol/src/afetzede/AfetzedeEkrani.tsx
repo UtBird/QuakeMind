@@ -19,6 +19,7 @@ import { KonumDiyalogu } from './KonumDiyalogu'
 import { useCevrimici, useGpsKonumu, type EtkinKonum } from './konum'
 import { NereyeKarti } from './NereyeKarti'
 import { SosKarti } from './SosKarti'
+import { kuyrukDinleyicisiKur } from './sosKuyrugu'
 import {
   useCagrilarim,
   useIhbarlarim,
@@ -69,6 +70,9 @@ const PENCERE_BASLIGI: Record<IhbarTuru, string> = {
 export function AfetzedeEkrani() {
   const { oturum } = useOturum()
   const cevrimici = useCevrimici()
+  // Gidemeyen SOS'lar bağlantı gelince ve sayfa öne gelince yeniden denenir (W-9).
+  const kullaniciId = oturum?.kullaniciId
+  useEffect(() => (kullaniciId ? kuyrukDinleyicisiKur(kullaniciId) : undefined), [kullaniciId])
   const { gps, iste } = useGpsKonumu()
   const [mahalle, setMahalle] = useState<Yer | null>(null)
   const [pencere, setPencere] = useState<Pencere>(null)

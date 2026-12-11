@@ -43,6 +43,8 @@ MESAJ_TIPLERI = (
     "islem-kaydi",
     # Yol kapanmasinin durumu degisti (kapali / acildi / yanlis alarm).
     "kapanma",
+    # Koordinasyonun imzali P2P duyurusu (uclar/p2p.py).
+    "duyuru",
 )
 
 

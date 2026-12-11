@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { SignOut, UserGear } from '@phosphor-icons/react'
+import { DeviceMobileCamera, SignOut, UserGear } from '@phosphor-icons/react'
 import { useOturum } from './oturum'
 import { ROL_ADI } from './roller'
 import { sn } from '@/lib/sinif'
@@ -76,6 +76,17 @@ export function ProfilMenusu({ boyut = 'kucuk' }: { boyut?: 'kucuk' | 'buyuk' })
             <UserGear size={18} className="text-ink-2" aria-hidden />
             Hesap ayarları
           </Link>
+          {(oturum.rol === 'koordinator' || oturum.rol === 'yonetici') && (
+            <Link
+              to="/baglanti"
+              role="menuitem"
+              onClick={() => setAcik(false)}
+              className={sn(satir, 'text-ink hover:bg-hover')}
+            >
+              <DeviceMobileCamera size={18} className="text-ink-2" aria-hidden />
+              Telefon bağlantısı
+            </Link>
+          )}
           <button
             type="button"
             role="menuitem"

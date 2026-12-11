@@ -20,6 +20,9 @@ interface IncidentDao {
     @Query("SELECT * FROM incident_queue WHERE syncStatus IN ('PENDING', 'FAILED') ORDER BY createdAt ASC LIMIT :limit")
     suspend fun getPendingBatch(limit: Int = 50): List<IncidentEntity>
 
+    @Query("SELECT * FROM incident_queue WHERE syncStatus IN ('PENDING', 'FAILED') AND sunucuId = :sunucuId ORDER BY createdAt ASC LIMIT :limit")
+    suspend fun getPendingBatchForServer(sunucuId: String, limit: Int = 50): List<IncidentEntity>
+
     @Query("SELECT * FROM incident_queue WHERE syncStatus IN ('PENDING', 'FAILED') ORDER BY createdAt ASC")
     suspend fun pending(): List<IncidentEntity>
 
@@ -38,11 +41,32 @@ interface IncidentDao {
     @Query("UPDATE incident_queue SET syncStatus = 'PENDING', updatedAt = :updatedAt WHERE syncStatus = 'UPLOADING'")
     suspend fun resetStaleUploading(updatedAt: Long = System.currentTimeMillis()): Int
 
+    /** Gönderilen ihbarın kuyruk durumu (ihbar ekranı "ulaştı" diyebilsin). */
+    @Query("SELECT syncStatus FROM incident_queue WHERE localId = :localId LIMIT 1")
+    fun observeSyncStatus(localId: String): Flow<SyncStatus?>
+
     @Query("SELECT * FROM incident_queue WHERE localId = :localId LIMIT 1")
     suspend fun getById(localId: String): IncidentEntity?
 
     @Query("SELECT * FROM incident_queue WHERE idempotencyKey = :key LIMIT 1")
     suspend fun getByIdempotencyKey(key: String): IncidentEntity?
+
+    /**
+     * İnceleme sunucuda bulunamadı (410): yazılı ihbar incelemesiz gider. Gövde değiştiği için
+     * yeni `Idempotency-Key` gerekir; eskisiyle sunucu 409 verir.
+     */
+    @Query("UPDATE incident_queue SET analizId = NULL, idempotencyKey = :newKey, updatedAt = :now WHERE localId = :localId")
+    suspend fun dropAnalysis(localId: String, newKey: String, now: Long = System.currentTimeMillis())
+
+    /** Yalnız seçili sunucunun kayıtları (A-4): yerel sunucuda açılan ihbar canlıya gitmez, tersi de. */
+    @Transaction
+    suspend fun claimPendingBatchForServer(sunucuId: String, limit: Int = 50, now: Long = System.currentTimeMillis()): List<IncidentEntity> {
+        val items = getPendingBatchForServer(sunucuId, limit)
+        if (items.isNotEmpty()) {
+            updateStatusBatch(items.map { it.localId }, SyncStatus.UPLOADING, now)
+        }
+        return items
+    }
 
     @Transaction
     suspend fun claimPendingBatch(limit: Int = 50, now: Long = System.currentTimeMillis()): List<IncidentEntity> {

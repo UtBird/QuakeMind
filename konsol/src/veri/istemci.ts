@@ -46,8 +46,9 @@ function basliklar(ek?: Record<string, string>): Record<string, string> {
   return { ...(ek ?? {}), ...(jeton ? { authorization: `Bearer ${jeton}` } : {}) }
 }
 
-export function apiPost<T>(yol: string, govde: unknown): Promise<T> {
-  return apiGonder<T>('POST', yol, govde)
+/** `ekBasliklar`: ör. `{ 'idempotency-key': … }` (SOS kuyruğu, afetzede/sosKuyrugu.ts). */
+export function apiPost<T>(yol: string, govde: unknown, ekBasliklar?: Record<string, string>): Promise<T> {
+  return apiGonder<T>('POST', yol, govde, ekBasliklar)
 }
 
 export function apiPut<T>(yol: string, govde: unknown): Promise<T> {
@@ -63,12 +64,17 @@ export function apiPatch<T>(yol: string, govde: unknown): Promise<T> {
     Kullanıcılar ekranı jeton dolunca yenilenip devam etmeli (J-157). */
 const KIMLIK_UCLARI = ['/api/oturum/giris', '/api/oturum/kayit', '/api/oturum/yenile', '/api/oturum/cikis']
 
-async function apiGonder<T>(yontem: 'POST' | 'PUT' | 'PATCH', yol: string, govde: unknown): Promise<T> {
+async function apiGonder<T>(
+  yontem: 'POST' | 'PUT' | 'PATCH',
+  yol: string,
+  govde: unknown,
+  ekBasliklar?: Record<string, string>,
+): Promise<T> {
   const gonder = () =>
     fetch(yol, {
       method: yontem,
       credentials: 'same-origin',
-      headers: basliklar({ 'content-type': 'application/json' }),
+      headers: basliklar({ ...(ekBasliklar ?? {}), 'content-type': 'application/json' }),
       body: JSON.stringify(govde),
     })
   let y = await gonder()

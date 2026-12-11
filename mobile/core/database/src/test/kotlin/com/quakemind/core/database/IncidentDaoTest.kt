@@ -45,6 +45,14 @@ class IncidentDaoTest {
                 records.filter { it.syncStatus == SyncStatus.PENDING || it.syncStatus == SyncStatus.FAILED }
                     .take(limit)
 
+            override suspend fun dropAnalysis(localId: String, newKey: String, now: Long) {
+                val index = records.indexOfFirst { it.localId == localId }
+                if (index >= 0) records[index] = records[index].copy(analizId = null, idempotencyKey = newKey, updatedAt = now)
+            }
+
+            override suspend fun getPendingBatchForServer(sunucuId: String, limit: Int): List<IncidentEntity> =
+                getPendingBatch(Int.MAX_VALUE).filter { it.sunucuId == sunucuId }.take(limit)
+
             override suspend fun pending(): List<IncidentEntity> =
                 records.filter { it.syncStatus == SyncStatus.PENDING || it.syncStatus == SyncStatus.FAILED }
 

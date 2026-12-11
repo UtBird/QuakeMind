@@ -8,10 +8,16 @@ LOG_DIR="$ROOT_DIR/.logs"
 mkdir -p "$LOG_DIR"
 
 BACKEND_HOST="${QUAKEMIND_HOST:-127.0.0.1}"
+INTERNETSIZ=0
 case "${1:-}" in
   --telefon) BACKEND_HOST="0.0.0.0" ;;
+  # Internetsiz gosterim (J-193): laptop sunucu, telefonlar erisim noktasina
+  # baglanir. Sunucu disari cikmaz, HTTPS ile 8443'te dinler ve konsolu da
+  # kendisi verir. Ayrinti: DEMO_CALISTIRMA.md "Internetsiz gosterim".
+  # --cevrimdisi eski adidir, ayni isi yapar.
+  --internetsiz|--cevrimdisi) BACKEND_HOST="0.0.0.0"; INTERNETSIZ=1 ;;
   "") ;;
-  *) echo "Kullanim: ./start.sh [--telefon]" >&2; exit 2 ;;
+  *) echo "Kullanim: ./start.sh [--telefon | --internetsiz]" >&2; exit 2 ;;
 esac
 
 # Windows (Git Bash/MSYS) needs taskkill to kill the whole process tree,
@@ -41,16 +47,22 @@ get_lan_ip() {
   # 127.0.0.1 degil, bu makinenin LAN/hotspot IP'si. Gercek bir paket
   # gondermeden hangi arayuzun kullanilacagini ogrenmek icin soket
   # trigi kullaniyoruz -- ipconfig/ifconfig parse etmekten daha guvenilir.
+  # Internetsiz erisim noktasinda varsayilan rota olmayabilir: 8.8.8.8
+  # olmazsa ozel adreslerle denenir (UDP connect paket gondermez).
   if command -v python3 >/dev/null 2>&1; then
     python3 -c '
 import socket
-try:
-    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-    s.connect(("8.8.8.8", 80))
-    print(s.getsockname()[0])
-    s.close()
-except Exception:
-    pass
+for hedef in ("8.8.8.8", "10.255.255.255", "192.168.255.255"):
+    try:
+        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        s.connect((hedef, 80))
+        ip = s.getsockname()[0]
+        s.close()
+        if not ip.startswith("127.") and ip != "0.0.0.0":
+            print(ip)
+            break
+    except Exception:
+        pass
 ' 2>/dev/null
   fi
 }
@@ -82,12 +94,47 @@ else
   echo "  python -m venv .venv && .venv/Scripts/python -m pip install -r backend/requirements.txt"
   exit 1
 fi
+BACKEND_PORT="${QUAKEMIND_PORT:-8000}"
+SEMA="http"
+if [ "$INTERNETSIZ" = "1" ]; then
+  if [ ! -f "$ROOT_DIR/konsol/dist/index.html" ]; then
+    echo "HATA: konsol paketi yok. Internet varken bir kez:"
+    echo "  cd konsol && npm ci && npm run build"
+    exit 1
+  fi
+  BACKEND_PORT="${QUAKEMIND_PORT:-8443}"
+  SEMA="https"
+  # Sertifika yoksa, CA eski surumse ya da bu makinenin yerel IP'lerinden biri
+  # sertifikada yoksa sunucu sertifikasi yeniden uretilir (S-1: bütün
+  # arayuzler sayilir, etkin nokta dahil; yerel_ag.py). CA korunur: telefonlar
+  # QR'i yeniden okutmaz.
+  CD_IPLER="$("$PYTHON_BIN" yerel_ag.py 2>/dev/null | tr '\n' ' ')"
+  if [ -z "${CD_IPLER// /}" ]; then
+    echo "UYARI: Yerel ag adresi bulunamadi. Erisim noktasini acip yeniden baslatin."
+  fi
+  if ! "$PYTHON_BIN" -c "
+import sys, yerel_ag, yerel_tls
+d = yerel_tls.durum()
+gerekli = yerel_ag.yerel_ipler() + [a for a in [yerel_ag.mdns_adi()] if a]
+sys.exit(0 if d['hazir'] and all(x in d['adlar'] for x in gerekli) else 1)
+" 2>/dev/null; then
+    echo "==> Yerel HTTPS sertifikasi uretiliyor (IP'ler: ${CD_IPLER:-yok})..."
+    "$PYTHON_BIN" araclar_yerel_sertifika.py --otomatik
+  fi
+  echo "==> Internetsiz calisma hazirlik denetimi:"
+  QUAKEMIND_INTERNETSIZ=1 "$PYTHON_BIN" araclar_internetsiz_hazirla.py || \
+    echo "    (Eksik kalemler internetsiz calismaz; ayrinti yukarida.)"
+  export QUAKEMIND_INTERNETSIZ=1 QUAKEMIND_TLS=1 QUAKEMIND_KONSOL=1 QUAKEMIND_CEREZ_GUVENLI=1
+  export QUAKEMIND_PORT="$BACKEND_PORT"
+fi
 QUAKEMIND_HOST="$BACKEND_HOST" "$PYTHON_BIN" fastapi_app.py > "$LOG_DIR/backend.log" 2>&1 &
 BACKEND_PID=$!
 
 WEB_PID=""
 WEB_STATUS="yuklenmedi (quakemind-web klasoru bu sparse checkout'ta yok)"
-if [ -d "$WEB_DIR" ]; then
+if [ "$INTERNETSIZ" = "1" ]; then
+  WEB_STATUS="konsol sunucudan: https://localhost:$BACKEND_PORT"
+elif [ -d "$WEB_DIR" ]; then
   echo "==> Frontend (Next.js) baslatiliyor..."
   cd "$WEB_DIR"
   export NVM_DIR="$HOME/.nvm"
@@ -113,10 +160,18 @@ fi
 
 echo ""
 echo "============================================================"
-echo " Backend : http://127.0.0.1:8000   (log: $LOG_DIR/backend.log)"
+echo " Backend : $SEMA://127.0.0.1:$BACKEND_PORT   (log: $LOG_DIR/backend.log)"
 echo " Frontend: $WEB_STATUS"
 echo " Mobil   : $MOBILE_STATUS"
-if [ "$BACKEND_HOST" != "0.0.0.0" ]; then
+if [ "$INTERNETSIZ" = "1" ]; then
+  echo " INTERNETSIZ KIP: sunucu disari cikmaz."
+  if [ "${QUAKEMIND_UYDU_ISCISI:-0}" != "1" ]; then
+    echo "   Uydu analizi iscisi kapali (bellek); tatbikat icin QUAKEMIND_UYDU_ISCISI=1 verin."
+  fi
+  echo "   Telefonlar: erisim noktasina baglanin, konsolda Profil > Telefon baglantisi"
+  ILK_IP="${CD_IPLER%% *}"
+  echo "   ekranindaki QR'i okutun${ILK_IP:+ (adres: https://$ILK_IP:$BACKEND_PORT)}."
+elif [ "$BACKEND_HOST" != "0.0.0.0" ]; then
   echo " Fiziksel telefon icin: ./start.sh --telefon"
 elif [ -n "$LAN_IP" ]; then
   echo " Mobil API IP: $LAN_IP:8000"

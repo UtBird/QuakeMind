@@ -10,7 +10,7 @@ bu kuralları **istisnasız** uygular. Ayrıntılar iki belgede:
 | `PROJE_DOSYASI.md` | Sistem ve veri mimarisinin akademik tanıtımı (kanıt etiketli) |
 | `EKSIKLER_VE_SORUNLAR.md` | Açık sorunların kimlikli takibi |
 
-Son güncelleme: 13 Kasım 2026 (veritabanı gerçeği: SQLite, §2–4 ve §10).
+Son güncelleme: 9 Aralık 2026 (internetsiz çalışma ve P2P sunucu tarafı, §10; veritabanı gerçeği: SQLite, §2–4 ve §10).
 
 ---
 
@@ -110,8 +110,28 @@ yeni konsol devralır. Eski web'de yalnız kritik düzeltme yapılır.
 
 ## 10. Kapsam notları (20 Eylül 2026)
 
-- Raspberry Pi ve internetsiz çalışma **ertelendi**, ayrı bir iş olarak ele alınacak.
-  `backend/OPTIMIZASYON_ANALIZI.md`'nin Pi/offline bölümleri şu an geçerli değil.
+- **İnternetsiz çalışma kapsamda (J-193, J-194).** Gösterim laptopla yapılır: laptop
+  sunucudur, telefonlar ve konsol onun erişim noktasına bağlanır (S1). Telefonun hiç
+  bağlantısı olmadığı durum (S2) Android tarafında ayrı iş. Ayrıntı ve test protokolü
+  `DEMO_CALISTIRMA.md` §8, mimari `MIMARI.md` §14.
+  - `./start.sh --internetsiz`: `QUAKEMIND_INTERNETSIZ=1` (`internetsiz.py`: dış servis uçları
+    beklemeden 503, ağ koruması dış adres çözümlemesini reddeder), HTTPS 8443 (`yerel_tls.py`),
+    konsol aynı kökenden (`konsol_sunucusu.py`). Uydu işçisi bu kipte açılmaz
+    (`QUAKEMIND_UYDU_ISCISI=1` açar).
+  - Hangi özellik çalışır: `GET /api/internetsiz` (özellik matrisi). Ne eksik, hangi komutla
+    kurulur: `python backend/araclar_internetsiz_hazirla.py` (internet varken `--indir`).
+  - Merkez–saha eşitlemesi (`esitleme.py`) kipten bağımsızdır; merkez adresi ağ korumasından
+    muaftır.
+  - Dış servise giden yeni kod ya `internetsiz.dis_servis_gerekli(...)` ile 503 döner ya da
+    önbellekten çalışır.
+  - **P2P (telefondan telefona):** sunucu tarafı var (`uclar/p2p.py`, sözleşme
+    `mobile/docs/P2P_SOZLESMESI.md`), Android tarafı kodda (10 Aralık; `mobile/.../p2p/`), iki gerçek telefonla denenmedi. Zarf biçimi ve imza metni
+    sözleşmedir: değişirse `tests/veri/p2p_vektor.json` ve sözleşme birlikte güncellenir.
+    Benzetim (`araclar_p2p_simulasyon.py`) sunucuyu sınar, saha teslim oranı ölçmez.
+  - Açık işlerin listesi: `INTERNETSIZ_VE_P2P_EKSIKLER.md` §1.1.
+- **Raspberry Pi kapsam dışı** (donanım ve bütçe yok). Pi'ye bağlı ölçüm ve ağ işleri
+  (OPTIMIZASYON madde 34–36, 38–39) J-198'de bekler; `backend/OPTIMIZASYON_ANALIZI.md`'nin
+  Pi bölümleri geçerli değil.
 - 7 Kasım 2026 itibarıyla eski Flutter klasörü yerini `mobile/` altındaki Kotlin/Compose Android uygulamasına bıraktı; Android-backend entegrasyonu geliştirme kapsamındadır.
 - `OPTIMIZASYON_ANALIZI.md` içindeki durum alanları bayat (hepsi "Bekliyor" görünüyor ama
   bazıları yapılmış). Oradan madde kullanmadan önce koda bak.

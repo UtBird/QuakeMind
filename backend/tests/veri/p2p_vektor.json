@@ -1,0 +1,53 @@
+{
+  "aciklama": "P2P sozlesmesi (mobile/docs/P2P_SOZLESMESI.md) sabit test vektoru. Ozel anahtarlar YALNIZ TEST icindir.",
+  "ozelAnahtarHex": {
+    "cihaz": "1111111111111111111111111111111111111111111111111111111111111111",
+    "alici": "2222222222222222222222222222222222222222222222222222222222222222",
+    "duyuru": "3333333333333333333333333333333333333333333333333333333333333333"
+  },
+  "cihazAcik": "BAIX5hfwtkQ5KCePlpmeaaI6TywVK99tbN9m5bgCgtTtGUp968uXcS0t2jyoWqh2Wlb0X8dYWZZS8ol8ZTBuV5Q",
+  "aliciAcik": "BNZak5d8qj0bCBhS_1ennkZfFmBXcwS66tUF3TpIWJzzUBheiVNy32Ih6joTdVfkc_3bZ1XwW9UHw8Uz_OnJEoU",
+  "duyuruAcik": "BFGnWAgziY6hsYPL1zUKQJkHjG7xweGOlwzXaDA18l59ARBSJxKwtafP8IFoVIaYSpTmgx7axG5zYPqdg0p6gaE",
+  "kid": "K60P1hDZnq5EPpMqJhQryg",
+  "zarf": {
+    "v": 1,
+    "mid": "K60P1hDZnq5EPpMqJhQryg.17",
+    "tur": "sos",
+    "olusma": 1765280000000,
+    "ilkTtl": 8,
+    "ttl": 8,
+    "pk": "BAIX5hfwtkQ5KCePlpmeaaI6TywVK99tbN9m5bgCgtTtGUp968uXcS0t2jyoWqh2Wlb0X8dYWZZS8ol8ZTBuV5Q",
+    "anahtar": "test-1",
+    "epk": "BDzwKcp6IEcvaZ4j47tmau0e_yprlECwTMkc-4QfVztHcaQUn3M0Dt0FPHZBD3oVVlY40yEQIDWmZrZSMb0ULaw",
+    "nonce": "aXSALU_wMtLXz3IQ",
+    "sifreli": "snjmQxmAl0SiHgkJ1uHn4FX8TY-GHdPIV8ZSPlaqvg8OD5fCRdih5ayxm7cHx6QvFLfkmDk8nopV_xw61akcS-gxTWLeuuEezcxlC5G97iXR_12tGIX0HL6qGNFNox8rQJRpB4plkPsNMVpMMHWXA3sUh9GkilRS_XlYqlt33Ak56VlucOOfHg",
+    "imza": "MEYCIQCorQnWFLjzhrZqrLi2Q7NDjLvgfUOiAIeQMm_KSEveYQIhAKdX5km0cuhRZSkp0H-JW29l_9Bnvsm7tlhXjdLBNZAo"
+  },
+  "imzaMetni": "QM-P2P-1\n1\nK60P1hDZnq5EPpMqJhQryg.17\nsos\n1765280000000\n8\nBAIX5hfwtkQ5KCePlpmeaaI6TywVK99tbN9m5bgCgtTtGUp968uXcS0t2jyoWqh2Wlb0X8dYWZZS8ol8ZTBuV5Q\ntest-1\nBDzwKcp6IEcvaZ4j47tmau0e_yprlECwTMkc-4QfVztHcaQUn3M0Dt0FPHZBD3oVVlY40yEQIDWmZrZSMb0ULaw\naXSALU_wMtLXz3IQ\nsnjmQxmAl0SiHgkJ1uHn4FX8TY-GHdPIV8ZSPlaqvg8OD5fCRdih5ayxm7cHx6QvFLfkmDk8nopV_xw61akcS-gxTWLeuuEezcxlC5G97iXR_12tGIX0HL6qGNFNox8rQJRpB4plkPsNMVpMMHWXA3sUh9GkilRS_XlYqlt33Ak56VlucOOfHg",
+  "yuk": {
+    "lat": 36.2021,
+    "lon": 36.1612,
+    "konumZamani": 1765279990000,
+    "oncelik": "kritik",
+    "metin": "Enkaz altındayız",
+    "kisiSayisi": 3
+  },
+  "duyuru": {
+    "v": 1,
+    "did": "b5d02ae4-29b2-4e0e-9c35-ef779ff7b230",
+    "tur": "duyuru",
+    "olusma": 1765280000000,
+    "son": 1765366400000,
+    "anahtar": "test-d1",
+    "kutu": [
+      36000000,
+      36100000,
+      36300000,
+      36300000
+    ],
+    "baslik": "Su dağıtımı",
+    "metin": "Atatürk Parkı'nda 14:00'te",
+    "imza": "MEYCIQDxV9_dpbYz2zhxkngEESOt3pMwr1jsMZWScRft5k2UsAIhAMm3_6p0MJADh5jVgWcdDX5-jjTUgRfQuOWgyr1OaePA"
+  },
+  "duyuruImzaMetni": "QM-P2P-DUYURU-1\n1\nb5d02ae4-29b2-4e0e-9c35-ef779ff7b230\n1765280000000\n1765366400000\ntest-d1\n36000000,36100000,36300000,36300000\nSu dağıtımı\nAtatürk Parkı'nda 14:00'te"
+}

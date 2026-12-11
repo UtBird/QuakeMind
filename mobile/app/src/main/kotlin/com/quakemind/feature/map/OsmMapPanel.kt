@@ -9,7 +9,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import com.quakemind.core.designsystem.AfetOrange
+import com.quakemind.core.designsystem.Zinc950
 import com.quakemind.core.designsystem.AfetBlue
+import com.quakemind.core.model.Cevre
 import com.quakemind.core.model.Earthquake
 import com.quakemind.core.model.GeoPoint
 import com.quakemind.core.model.MapPoint
@@ -25,6 +28,8 @@ import de.afarber.openmapview.compose.ComposeMapColorScheme
 import de.afarber.openmapview.compose.MapProperties
 import de.afarber.openmapview.compose.MapUiSettings
 import de.afarber.openmapview.compose.OpenMap
+import de.afarber.openmapview.compose.Polygon
+import de.afarber.openmapview.compose.Polyline
 import de.afarber.openmapview.compose.rememberCameraPositionState
 
 private val DefaultMapCenter = LatLng(40.65, 35.83)
@@ -41,7 +46,16 @@ fun OsmMapPanel(
     onPointSelected: (MapPoint) -> Unit = {},
     onEarthquakeSelected: (Earthquake) -> Unit = {},
     onMapTapped: () -> Unit = {},
+    /** Tehlike katmanı (G-10): kapalı yollar ve hasar bölgeleri. */
+    cevre: Cevre? = null,
+    /** Çizilecek rota (G-11). */
+    rota: List<GeoPoint> = emptyList(),
+    /** Başka ekrandan gelen nokta (ekip konumu, olay yeri). */
+    focus: GeoPoint? = null,
+    /** Haritada dokunulan nokta (rota hedefi seçimi). */
+    onMapTappedAt: ((GeoPoint) -> Unit)? = null,
 ) {
+    val zemin = com.quakemind.feature.map.altlik.LocalAltlikZemini.current
     val markerItems = remember(earthquakes, mapPoints) {
         buildList {
             earthquakes.asSequence()
@@ -58,7 +72,7 @@ fun OsmMapPanel(
         modifier = modifier,
         cameraPositionState = cameraPositionState,
         properties = MapProperties(
-            mapType = MapType.STANDARD,
+            mapType = if (zemin != null) MapType.NONE else MapType.STANDARD,
             minZoomPreference = 5f,
             maxZoomPreference = 19f,
         ),
@@ -69,8 +83,48 @@ fun OsmMapPanel(
         ),
         contentPadding = contentPadding,
         mapColorScheme = if (MaterialTheme.colorScheme.background.luminance() < .5f) ComposeMapColorScheme.DARK else ComposeMapColorScheme.LIGHT,
-        onMapClick = { onMapTapped() },
+        onMapClick = { latLng ->
+            onMapTappedAt?.invoke(GeoPoint(latLng.latitude, latLng.longitude))
+            onMapTapped()
+        },
     ) {
+        if (zemin != null) {
+            // A-10: zIndex 0 bilerek. openmapview 0.30 eksi z-sıralı katmanı taban karolarla birlikte
+            // çizer; MapType.NONE'da o karoları hiç istemez (emülatörde görüldü). Çokgen, daire ve
+            // çizgiler her durumda karo katmanlarından sonra çizilir, zeminin üstünde kalır.
+            de.afarber.openmapview.compose.TileOverlay(tileProvider = zemin, zIndex = 0f)
+        }
+        cevre?.let { c ->
+            val hasarRengi = AfetOrange
+            c.hasarBolgeleri.forEach { h ->
+                Polygon(
+                    points = listOf(
+                        LatLng(h.guney, h.bati), LatLng(h.guney, h.dogu),
+                        LatLng(h.kuzey, h.dogu), LatLng(h.kuzey, h.bati),
+                    ),
+                    fillColor = hasarRengi.copy(alpha = 0.12f + 0.1f * h.seviye.coerceIn(1, 3)),
+                    strokeColor = hasarRengi.copy(alpha = 0.6f),
+                    strokeWidth = 1f,
+                    zIndex = 0.5f,
+                )
+            }
+            val kapaliRengi = MaterialTheme.colorScheme.error
+            c.kapaliYollar.forEach { k ->
+                if (k.cizgi.size >= 2) {
+                    Polyline(points = k.cizgi.map { LatLng(it.latitude, it.longitude) }, strokeColor = kapaliRengi, strokeWidth = 8f, zIndex = 0.8f)
+                } else {
+                    // Yarıçap metre: sokak ölçeğinde görünsün diye 20 m.
+                    Circle(center = LatLng(k.lat, k.lon), radius = 20f, strokeColor = Color.White, strokeWidth = 1.5f, fillColor = kapaliRengi, zIndex = 0.8f)
+                }
+            }
+        }
+        if (rota.size >= 2) {
+            Polyline(points = rota.map { LatLng(it.latitude, it.longitude) }, strokeColor = AfetBlue, strokeWidth = 6f, zIndex = 0.9f)
+        }
+        focus?.let { f ->
+            Circle(center = LatLng(f.latitude, f.longitude), radius = 30f, strokeColor = Color.White, strokeWidth = 2.5f, fillColor = Zinc950, zIndex = 2f)
+        }
+
         Clustering(
             items = markerItems,
             // The SDK's native marker path reuses its drawable cache. Custom Compose
@@ -151,7 +205,7 @@ private data class MapOverlayItem(
 
 private fun Earthquake.toMarkerItem() = MapOverlayItem(
     label = "M ${String.format(java.util.Locale.US, "%.1f", magnitude)} · $epicenter",
-    details = "${depthKm.toInt()} km derinlik · $occurredAt · $source",
+    details = "${depthKm.toInt()} km derinlik · ${com.quakemind.core.model.ZamanBicimi.metinden(occurredAt)} · $source",
     coordinate = LatLng(latitude, longitude),
     earthquake = this,
 )

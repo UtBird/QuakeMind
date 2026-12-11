@@ -25,6 +25,8 @@ fun HomeRoute(
     onOperations: () -> Unit,
     onProfile: () -> Unit,
     onIncident: (String) -> Unit,
+    onTracking: () -> Unit = {},
+    onTeam: () -> Unit = {},
     viewModel: HomeViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -39,6 +41,8 @@ fun HomeRoute(
         }
     }
 
+    val nearby: com.quakemind.feature.p2p.YakinViewModel = androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel()
+    val announcements by nearby.duyurular.collectAsStateWithLifecycle()
     HomeScreen(
         state = state,
         onMap = onMap,
@@ -55,5 +59,9 @@ fun HomeRoute(
         onProfile = onProfile,
         onIncident = onIncident,
         onRequestLocation = requestLocation,
+        onTracking = onTracking,
+        onTeam = onTeam,
+        nearbyPanel = { com.quakemind.feature.p2p.YakinPaneli(model = nearby) },
+        announcements = announcements,
     )
 }

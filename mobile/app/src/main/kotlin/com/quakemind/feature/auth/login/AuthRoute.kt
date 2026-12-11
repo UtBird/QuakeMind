@@ -10,9 +10,12 @@ import com.quakemind.feature.auth.AuthScreen
 @Composable
 fun AuthRoute(
     onSuccess: () -> Unit,
+    onServer: (() -> Unit)? = null,
     viewModel: AuthViewModel = hiltViewModel(),
+    serverModel: com.quakemind.feature.server.ServerBannerViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val server by serverModel.active.collectAsStateWithLifecycle()
     LaunchedEffect(state.isAuthenticated) {
         if (state.isAuthenticated) onSuccess()
     }
@@ -23,5 +26,7 @@ fun AuthRoute(
         isBusy = state.isBusy,
         error = state.error,
         onClearError = viewModel::clearError,
+        serverName = if (server.yerel) server.ad + " (" + server.tabanUrl.removePrefix("https://").trimEnd('/') + ")" else server.ad,
+        onServer = onServer,
     )
 }

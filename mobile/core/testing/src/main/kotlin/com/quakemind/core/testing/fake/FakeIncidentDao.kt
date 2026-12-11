@@ -31,11 +31,22 @@ class FakeIncidentDao : IncidentDao {
             .sortedBy { it.createdAt }
             .take(limit)
 
+    override suspend fun dropAnalysis(localId: String, newKey: String, now: Long) {
+        val index = items.indexOfFirst { it.localId == localId }
+        if (index >= 0) items[index] = items[index].copy(analizId = null, idempotencyKey = newKey, updatedAt = now)
+    }
+
+    override suspend fun getPendingBatchForServer(sunucuId: String, limit: Int): List<IncidentEntity> =
+        getPendingBatch(Int.MAX_VALUE).filter { it.sunucuId == sunucuId }.take(limit)
+
     override suspend fun pending(): List<IncidentEntity> =
         items.filter { it.syncStatus == SyncStatus.PENDING || it.syncStatus == SyncStatus.FAILED }
             .sortedBy { it.createdAt }
 
     override fun observePendingCount() = pending.asStateFlow()
+
+    override fun observeSyncStatus(localId: String): kotlinx.coroutines.flow.Flow<SyncStatus?> =
+        kotlinx.coroutines.flow.flow { pending.collect { emit(items.firstOrNull { it.localId == localId }?.syncStatus) } }
 
     override suspend fun getPendingCount(): Int =
         items.count { it.syncStatus != SyncStatus.SYNCED }

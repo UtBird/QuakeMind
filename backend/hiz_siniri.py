@@ -145,6 +145,22 @@ def rota_kontrol(kullanici_id: str) -> None:
     depo.sayac_ekle(f"rota:k:{kullanici_id}")
 
 
+# --- P2P aracisi -------------------------------------------------------------------
+
+P2P_PENCERE_SN = 10 * 60
+P2P_ARACI_SINIRI = 120        # ayni araci hesaptan 10 dk'da 120 aktarim istegi (her biri en cok 50 zarf)
+
+
+def p2p_kontrol(kullanici_id: str) -> None:
+    """Tek bir araci telefon sunucuyu zarf seline bogamasin (uclar/p2p.py)."""
+    depo = aktif_depo()
+    simdi = time.time()
+    n, ilk = depo.sayac(f"p2p:araci:{kullanici_id}", simdi - P2P_PENCERE_SN)
+    if n >= P2P_ARACI_SINIRI:
+        raise _dur(ilk + P2P_PENCERE_SN - simdi, "Çok sık aktarım. {sn} saniye sonra yeniden dene.")
+    depo.sayac_ekle(f"p2p:araci:{kullanici_id}")
+
+
 # --- SOS -------------------------------------------------------------------------
 
 def sos_kontrol(kullanici_id: str, ip: Optional[str]) -> None:

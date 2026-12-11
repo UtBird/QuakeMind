@@ -140,6 +140,10 @@ def _init_worker(kunye: dict, progress_queue=None) -> None:
     """
     global _worker_model, _worker_device, _progress_queue, _worker_kunye
     _progress_queue = progress_queue
+    # Internetsiz kipte bu surec de disari cikmaz; kip kapaliysa bir sey yapmaz.
+    import internetsiz
+
+    internetsiz.ag_korumasi_kur("uydu-iscisi")
     _is_parcacigi_sinirla()
     if kunye is None:
         raise RuntimeError("Uydu modeli kunyesi yok (modeller/uydu/, QM_UYDU_MODELI).")
@@ -432,6 +436,12 @@ def run_analysis_job(req: dict) -> dict:
     t1 = time.perf_counter()
 
     if img is None:
+        import internetsiz
+
+        if internetsiz.etkin():
+            raise ValueError(
+                "İnternetsiz kip: bu bölgenin görüntüsü önbellekte yok. İnternet varken aynı alanı bir kez "
+                "analiz edin; görüntü önbelleğe alınır ve sonra internetsiz de çalışır.")
         raise ValueError("Görüntü indirilemedi. Farklı bir kaynak ya da konum deneyin.")
 
     _report(analysis_id, 20, "OSM yol ağı çıkarılıyor…")

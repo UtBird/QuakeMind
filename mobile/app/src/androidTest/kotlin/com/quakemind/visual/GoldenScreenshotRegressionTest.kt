@@ -17,7 +17,6 @@ import com.quakemind.core.model.Incident
 import com.quakemind.core.model.IncidentType
 import com.quakemind.core.model.MapPoint
 import com.quakemind.core.model.MapPointType
-import com.quakemind.core.model.RouteOption
 import com.quakemind.core.model.Urgency
 import com.quakemind.core.model.UserSession
 import com.quakemind.feature.alerts.AlertsScreen
@@ -217,31 +216,35 @@ class GoldenScreenshotRegressionTest {
 
     @Test
     fun verifyRoutingScreenGoldenStructure() {
-        val sampleRoutes = listOf(
-            RouteOption(
-                id = "safe-1",
-                label = "En Güvenli Tahliye Rotası (Önerilen)",
-                distanceKm = 4.2,
-                durationMinutes = 14,
-                riskScore = 12,
-                closedRoads = 0,
-                partialRoads = 0,
-                reliability = "%98 Yüksek Güvenilirlik",
-            ),
+        // Örnek ekran verisidir; gerçek rota değildir.
+        val origin = com.quakemind.core.model.GeoPoint(37.3826, 37.0662)
+        val target = com.quakemind.core.model.GeoPoint(37.3850, 37.0700)
+        val route = com.quakemind.core.model.YurumeRotasi(
+            koordinatlar = listOf(origin, target),
+            uzunlukM = 420,
+            yuruyusDk = 5,
+            adimlar = listOf(com.quakemind.core.model.RotaAdimi("Örnek Sokak", 420, "basla", "kuzeydoğu")),
+            uyari = "Örnek uyarı",
+            kaynak = "Örnek kaynak",
+            rotadaKapanma = 0,
+            yedek = false,
         )
 
         composeRule.setContent {
             QuakeMindTheme {
                 RoutingScreen(
-                    state = RoutingRequestUiState(routes = sampleRoutes),
+                    state = RoutingRequestUiState(
+                        origin = origin,
+                        target = com.quakemind.feature.routing.RouteTarget(target, "Örnek toplanma alanı"),
+                        route = route,
+                    ),
                     onBack = {},
-                    onRequestRoutes = { _, _ -> },
                 )
             }
         }
 
         composeRule.onNodeWithText("Tahliye rotası").assertIsDisplayed()
-        composeRule.onNodeWithText("En Güvenli Tahliye Rotası (Önerilen)").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Hedef: Örnek toplanma alanı").performScrollTo().assertIsDisplayed()
     }
 
     @Test

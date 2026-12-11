@@ -50,8 +50,9 @@ demektir.
 | Streamlit modülleri | `backend/main.py`, `apps/` | Streamlit | Modellerin tek tek denendiği eski geliştirme arayüzü |
 | Canlı kurulum | `deploy/` | Docker, Nginx | Sunucu kurulumu ve dağıtım adımları (`deploy/README.md`) |
 
-Raspberry Pi ve internetsiz (hotspot) çalışma **ertelendi**; ayrı bir iş olarak ele
-alınacak. Bugünkü sistem web + API, yanında Android istemcisi.
+İnternetsiz gösterim laptopla yapılır: laptop sunucudur, telefonlar ve konsol onun erişim
+noktasına bağlanır (`./start.sh --internetsiz`, `DEMO_CALISTIRMA.md` §8). Raspberry Pi kapsam
+dışı. Bugünkü sistem web + API, yanında Android istemcisi.
 
 ---
 
@@ -219,8 +220,13 @@ uygulamadan değiştirilemez (`deploy/README.md`):
 
 Şifreler ve tatbikat sunum sırası: **`DEMO_CALISTIRMA.md`**.
 
-> Kökteki `start.sh` eski düzeni (Next.js web) başlatır; konsol için yukarıdaki iki
-> komutu kullanın.
+İnternetsiz gösterim (laptop + erişim noktası, internet yok): `./start.sh --internetsiz`.
+Sunucu dışarı çıkmaz, `https://<laptop IP>:8443` adresinde açılır ve konsolu da kendisi verir.
+Önce internet varken `python backend/araclar_internetsiz_hazirla.py --indir` ve
+`npm --prefix konsol run build`; ayrıntı `DEMO_CALISTIRMA.md` §8.
+
+> Kökteki `start.sh` seçeneksiz ya da `--telefon` ile eski düzeni (Next.js web) başlatır;
+> konsol için yukarıdaki iki komutu kullanın. `--internetsiz` konsolu sunucudan verir.
 
 ---
 

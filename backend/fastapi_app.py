@@ -11,19 +11,27 @@ Yerel mobil istemci icin: python fastapi_app.py
 
 import os
 
-from fastapi import FastAPI
+# Internetsiz kip, model ve veri kitapliklari ice aktarilmadan ONCE (internetsiz.py).
+import internetsiz
+
+internetsiz.kipi_uygula()
+
+from fastapi import FastAPI  # noqa: E402
 from fastapi.middleware.cors import CORSMiddleware
 from starlette.middleware.gzip import GZipMiddleware
 from starlette.types import ASGIApp, Receive, Scope, Send
 
-import cekirdek as ck
-from uclar import (
+import cekirdek as ck  # noqa: E402
+import konsol_sunucusu  # noqa: E402
+from uclar import (  # noqa: E402
     afetzede_cevre,
+    baglanti,
     kapanma_durum,
     altlik,
     bildirim,
     canli,
     ekip,
+    esitleme,
     eski_kimlik,
     eski_sos,
     genel,
@@ -33,7 +41,9 @@ from uclar import (
     guzergah,
     hasar_analiz,
     ihbar,
+    il_paketi,
     islem,
+    p2p,
     kamera,
     kapanma,
     katmanlar,
@@ -80,6 +90,8 @@ for modul in (
     altlik,
     yerler,
     afetzede_cevre,
+    baglanti,
+    il_paketi,
     kapanma_durum,
     ihbar,
     guvenlik,
@@ -90,6 +102,8 @@ for modul in (
     islem,
     guzergah,
     zaman,
+    esitleme,
+    p2p,
 ):
     app.include_router(modul.yonlendirici)
 
@@ -147,12 +161,22 @@ app.add_middleware(
     allow_headers=["authorization", "content-type", "idempotency-key"],
 )
 
+# Internetsiz gosterimde konsol da bu sunucudan gelir (G-20). Yalniz
+# QUAKEMIND_KONSOL=1 iken; canlida konsolu nginx verir.
+if konsol_sunucusu.acik():
+    app.add_middleware(konsol_sunucusu.KonsolSunucusu)
+
 
 if __name__ == "__main__":
     import uvicorn
 
+    import yerel_tls
+
+    # QUAKEMIND_TLS=1: yerel agda HTTPS (G-17); sertifika araclar_yerel_sertifika.py ile uretilir.
+    tls = yerel_tls.uvicorn_ayarlari() or {}
     uvicorn.run(
         app,
         host=os.environ.get("QUAKEMIND_HOST", "127.0.0.1"),
-        port=int(os.environ.get("QUAKEMIND_PORT", "8000")),
+        port=int(os.environ.get("QUAKEMIND_PORT", "8443" if tls else "8000")),
+        **tls,
     )

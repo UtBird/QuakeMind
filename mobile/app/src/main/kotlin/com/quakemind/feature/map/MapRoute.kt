@@ -13,6 +13,7 @@ import com.quakemind.feature.location.rememberDeviceLocationRequest
 @Composable
 fun MapRoute(
     onIncident: (String) -> Unit,
+    focus: com.quakemind.core.model.GeoPoint? = null,
     viewModel: MapViewModel = hiltViewModel(),
 ) {
     val requestLocation = rememberDeviceLocationRequest { granted ->
@@ -30,5 +31,6 @@ fun MapRoute(
         state = state,
         onIncident = onIncident,
         onRequestLocation = requestLocation,
+        focus = focus,
     )
 }
