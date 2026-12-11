@@ -22,6 +22,8 @@ segmentation-models-pytorch==0.5.0
 ultralytics>=8.3,<8.4
 bcrypt>=4.2,<4.3
 PyJWT>=2.10,<3
+# P2P zarf imzasi ve sifreleme (p2p_zarf.py, p2p_anahtar.py; J-199). Yoksa /api/p2p uclari 500 doner.
+cryptography>=42,<49
 matplotlib>=3.10,<3.11
 pytest>=8.3,<9
 httpx>=0.28,<0.29
