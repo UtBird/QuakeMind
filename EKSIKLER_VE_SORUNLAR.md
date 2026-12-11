@@ -24,13 +24,13 @@ dizine bir satır ekleyin. Hiçbir madde silinmez; kimlikler değişmez.
 
 ## Özet (güncellendi 10 Aralık 2026)
 
-204 maddenin **115'i kapandı** ve `EKSIKLER_ARSIV.md`'ye taşındı (dizini bu dosyanın sonunda).
-Burada kalan **89 madde** şöyle dağılıyor:
+206 maddenin **116'sı kapandı** ve `EKSIKLER_ARSIV.md`'ye taşındı (dizini bu dosyanın sonunda).
+Burada kalan **90 madde** şöyle dağılıyor:
 
 | Neye ait | Madde | Ne zaman |
 |---|---|---|
 | Ürün — teslimden önce bakılmalı | 4 | Bu hafta (aşağıdaki liste) |
-| Ürün — iyileştirme | 16 | Teslimden sonra olabilir |
+| Ürün — iyileştirme | 17 | Teslimden sonra olabilir |
 | Makale ve model sonuçları | 63 | Makale aşamasında (`MAKALE_DUZELTME_LISTESI.md` ile birlikte) |
 | Kapsam dışı (C grubu ve J-198) | 6 | Makalede "yapılmadı" diye yazılır |
 
@@ -57,6 +57,7 @@ Burada kalan **89 madde** şöyle dağılıyor:
 - J-197: yürüme/araç ağı yalnız 5 bölgede (OSM kopyası indirilmeli).
 - J-203: telefonda rol değişikliği yeniden girişe kadar yansımıyor (kısa şifre hata metni düzeltildi).
 - J-204: afetzede telefonu yerel sunucuya QR'sız bağlanamıyor; P2P proje anahtarı uygulamaya gömülü değil.
+- J-206: afetzedeye ekip ataması için telefon bildirimi yok; harita konumsuz açılınca boş zeminde yalnız deprem işaretleri.
 - J-200: mobil–web uyum görevleri; Faz 1 (SOS kuyruğu, geçici şifre, bildirim önemi), Faz 2 (laptop sunucuya QR ile bağlanma, il paketi, internetsiz harita zemini), Faz 3 (fotoğraf, metin ve ihtiyaç ihbarı model sonucuyla konsola), Faz 4 (ekip görevi, bildirim takibi, canlı akış, tehlike katmanı, rota), Faz 5 (P2P telefon tarafı), G-14 ve J-202 (düdük, saha ekibi rota çizgisi) kapandı; tek gerçek telefonla erişim noktası, saha ekibi, fotoğraf ve metin modeli dahil denendi (10 Aralık); kalan iki telefonla P2P, G-04 teslimden sonraya ertelendi.
 
 **Makale ve model sonuçları (62):** A grubundan 21, B 12, D 8 (D-08 hariç), G 3, E 4 ve şu J maddeleri:
@@ -2212,6 +2213,14 @@ Kim hangi durumda `[K]`:
 
 **Belgede ve makalede:** "afetzede telefonu yerel sunucuyu kendiliğinden bulur" ya da "sunucuya hiç bağlanmamış telefon P2P ile SOS gönderir" denmez; bugün saha ekibi QR ile bağlanır, afetzedenin QR'sız yolu hedeftir `[Y]`.
 
+---
+
+## J-206 🟡 Afetzedeye ekip ataması için telefon bildirimi yok; harita konumsuz açılınca zeminsiz bölgede kalıyor
+**Durum:** AÇIK · **Bulundu:** 11 Aralık 2026 (danışman için internetsiz gösterim kaydı, Samsung A55) · **Kimde:** Geliştirme (mobil) · **İlgili:** J-200, J-205
+
+1. **Bildirim.** Koordinatör ekibi atayınca afetzedenin telefonuna bildirim düşmüyor. Atama yalnız uygulamanın içinde, Ana Sayfa › Bildirimlerim'de canlı (SSE) görünüyor; uygulamada `NotificationCompat` yalnız düdük hizmetinde var `[K]`. Çekimde kullanıcı atamayı bildirim çubuğunda ve Uyarılar sekmesinde aradı, bulamadı `[Ö]`. Öneri: SSE'den "ekip atandı / yolda / vardı" gelince yerel bildirim (kanal: önemli), dokununca Bildirimlerim'e gider.
+2. **Harita.** Konum kapalıyken Harita sekmesi internetsiz zeminin olmadığı bir görünümde açıldı: boş zeminde yalnız deprem işaretleri (kırmızı iğneler) vardı, kullanıcı "rastgele noktalar" diye tanımladı `[Ö]`. Zemin il paketine yakınlaşınca çiziliyor (10 Aralık testinde Gaziantep). Öneri: konum yoksa il paketinin kapsadığı bölgeye ya da son SOS/ihbar noktasına odaklan; zemin olmayan yerde "bu bölgenin haritası telefonda yok" yaz.
+
 # KAPANAN MADDELER DİZİNİ
 
 Kapanan maddelerin tam metni `EKSIKLER_ARSIV.md`'de, aynı bölüm başlıkları altında ve aynı
@@ -2240,6 +2249,7 @@ kimlikle. Başka belgelerdeki "EKSIKLER J-xxx" atıfları için kimliği burada 
 | J-201 | 🟠 Android her açılışta giriş istiyor; kayıtlı oturum geri yüklenmiyordu | 10 Aralık 2026 |
 | J-196 | 🟠 Android uygulaması sahadaki yerel sunucuyu bulamıyordu: adres derleme anında sabitti | 10 Aralık 2026 |
 | J-202 | 🟢 Mobilde düdük ve saha ekibi rota çizgisi yoktu (web'de var) | 10 Aralık 2026 |
+| J-205 | 🟠 Telefon etkin nokta olunca ihbar kuyrukta kalıyordu (WorkManager ağ şartı) | 11 Aralık 2026 |
 | J-60 | 🔴 CORS herkese açıktı: her site kimlik bilgisiyle API'ye istek atabiliyordu | 25 Eylül 2026 |
 | J-59 | 🟠 Uçların üçte biri hâlâ kimlik istemiyor (kural 5) | 18 Kasım 2026 |
 | J-57 | 🟠 `npm run kontrol` konsol kaynaklarının yanına `.js` yazıyor; Vite bu kopyaları `.tsx`'ten önce yükler | 24 Eylül 2026 |

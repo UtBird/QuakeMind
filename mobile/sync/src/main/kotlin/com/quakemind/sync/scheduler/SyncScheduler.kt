@@ -35,6 +35,13 @@ class WorkManagerSyncScheduler @Inject constructor(
             .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, Duration.ofSeconds(30))
             .build()
         workManager.enqueueUniqueWork(WORK_NAME, ExistingWorkPolicy.KEEP, request)
+        // J-205: NetworkType.CONNECTED, telefonun kendisi etkin nokta olduğunda (Wi-Fi istemcisi ya da
+        // mobil veri yokken) hiç sağlanmıyor; yerel sunucu yine de etkin nokta ağından erişilebilir.
+        // Bu yüzden ağ şartsız bir deneme hemen yapılır; başarısızsa yukarıdaki iş bekler.
+        val hemen = OneTimeWorkRequestBuilder<IncidentSyncWorker>()
+            .setInputData(androidx.work.workDataOf(IncidentSyncWorker.HEMEN to true))
+            .build()
+        workManager.enqueueUniqueWork(HEMEN_WORK_NAME, ExistingWorkPolicy.APPEND_OR_REPLACE, hemen)
     }
 
     override fun scheduleSosSync() {
@@ -63,6 +70,7 @@ class WorkManagerSyncScheduler @Inject constructor(
     private companion object {
         const val P2P_WORK_NAME = "p2p-sync"
         const val WORK_NAME = "incident-sync"
+        const val HEMEN_WORK_NAME = "incident-sync-hemen"
         const val SOS_WORK_NAME = "sos-sync"
     }
 }

@@ -139,6 +139,14 @@ web'de, tasarım gereği.
 kontrol edin" diye görünüyordu, düzeltildi (`AuthViewModel`); koordinatör bir hesabın rolünü
 değiştirince telefona yalnız yeniden girişte yansıyor (J-203, açık).
 
+**Danışman için gösterim kaydı (11 Aralık).** Ağ, telefonun kendi etkin noktasıyla kuruldu (mobil
+veri kapalı, laptop telefona bağlı, ortamda internet yok). Telefon kendi etkin noktası üzerinden
+laptoptaki sunucuya ulaştı; QR, misafir girişi, mahalle seçerek SOS, konsolda anında görünme, ekip
+ataması ve rota, yazılı ihbar ve metin modeli çalıştı. Bulunan hata: telefon etkin nokta iken ihbar
+WorkManager'ın ağ şartı yüzünden kuyrukta kalıyordu; düzeltildi ve aynı düzende doğrulandı (J-205).
+Açık kalanlar J-206'da: ekip ataması için telefon bildirimi yok; harita konumsuz açılınca zemini
+olmayan bölgede kalıyor.
+
 ## 5. Denenmeyenler `[Y]`
 
 - **Gerçek telefonda:** mobil veri açıkken Wi-Fi'ye bağlama, `.local` adı, Android'in CA ad

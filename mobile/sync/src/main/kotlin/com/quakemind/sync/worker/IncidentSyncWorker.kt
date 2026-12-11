@@ -30,8 +30,11 @@ class IncidentSyncWorker @AssistedInject constructor(
 ) : CoroutineWorker(context, params) {
 
     override suspend fun doWork(): Result {
+        // Ağ şartsız tek deneme (J-205): yerel sunucuya etkin nokta üzerinden de gider; başarısızsa
+        // yeniden denemeyi ağ şartlı iş üstlenir. Aynı anda çalışabildiği için takılı kayıtlara dokunmaz.
+        val hemen = inputData.getBoolean(HEMEN, false)
         // 1. Crash recovery: Reset any records stuck in UPLOADING from previous worker kill
-        incidentDao.resetStaleUploading()
+        if (!hemen) incidentDao.resetStaleUploading()
 
         val batchSize = 50
 
@@ -112,13 +115,18 @@ class IncidentSyncWorker @AssistedInject constructor(
                         if (remaining.isNotEmpty()) {
                             incidentDao.updateStatusBatch(remaining, SyncStatus.PENDING, System.currentTimeMillis())
                         }
-                        return Result.retry()
+                        return if (hemen) Result.success() else Result.retry()
                     }
                 }
             }
         }
 
         return Result.success()
+    }
+
+    companion object {
+        /** Giriş verisi: ağ şartı aranmadan hemen bir kez dene, yeniden deneme isteme. */
+        const val HEMEN = "hemen"
     }
 
     private fun isRecoverableError(e: Exception): Boolean {

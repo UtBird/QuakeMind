@@ -4572,3 +4572,14 @@ Web ile mobil karşılaştırmasının geri kalanı (10 Aralık) `[K]`: afetzede
 **Rota çizgisi (10 Aralık 2026, gece) `[K]` `[Ö]`:** sunucu `/api/ekibim` yanıtında rotayı zaten gönderiyordu (`gorev_bicim.py`, `[lon, lat]`), mobil okumuyordu. `ekipGoreviOku` artık `rota` ve `kapanmadanGecer`'i okuyor (`Takip.kt`, birim testi `TakipTest`); Ekibim kartında "Rotayı haritada göster" haritayı açıyor: mavi çizgi rota, nokta ekibin son konumu, işaret olay yeri; harita rotanın tamamına oturuyor. Rota bilinen kapanmadan geçiyorsa web gibi uyarı yazıyor. A55'te 71 noktalı 3,6 km rota çizildi.
 
 **Ölçülmedi:** düdüğün pil tüketimi ve kaç metreden duyulduğu.
+
+---
+
+## J-205 🟠 Telefon etkin nokta olunca ihbar telefonda kuyrukta kalıyordu
+**Durum:** KAPALI (11 Aralık 2026) · **Bulundu:** 11 Aralık 2026 (danışman için internetsiz gösterim kaydı) · **Kimde:** Geliştirme (mobil) · **İlgili:** J-196, J-200 (Faz 1 kuyruk), DEMO_CALISTIRMA §8.2
+
+Gösterimde ağ, Windows etkin noktası kaynak bağlantısız kapandığı için (J-196 kapanış notu) telefonun kendi etkin noktasıyla kuruldu: telefonda mobil veri kapalı, etkin nokta açık; laptop ona bağlı, sunucu laptopta. SOS laptopa gitti, ama yazılı ihbar telefonda kaldı; sunucuya `POST /api/ihbarlar` hiç gelmedi `[Ö]`. Sebep: ihbarları `IncidentSyncWorker` gönderiyor ve iş `NetworkType.CONNECTED` şartıyla kuruluyor (`SyncScheduler`); telefon etkin nokta iken Wi-Fi istemcisi ya da mobil veri ağı olmadığından Android bu şartı hiç sağlamıyor. SOS ekranı ilk gönderimi doğrudan yaptığı için SOS etkilenmedi. 10 Aralık testinde telefon Wi-Fi istemcisiydi, görünmemişti.
+
+**Düzeltme `[K]`:** `scheduleIncidentSync` ağ şartlı işin yanında ağ şartsız bir deneme daha kuruyor (`incident-sync-hemen`, `APPEND_OR_REPLACE`); `IncidentSyncWorker` bu kipte (`HEMEN`) takılı kayıtları sıfırlamıyor ve başarısızlıkta yeniden deneme istemiyor (ağ şartlı iş üstlenir). İdempotens anahtarı aynı kaldığı için iki iş aynı kaydı gönderse de sunucuda tek ihbar açılır.
+
+**Doğrulama `[Ö]`:** birim testleri ve derleme geçti; aynı düzende A55'ten yazılı ihbar `POST /api/ihbarlar` 201 ile sunucuya ulaştı, konsolda model sonucuyla göründü (Enkaz Bildirimi, güven 0,956).
